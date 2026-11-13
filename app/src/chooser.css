@@ -1,0 +1,18 @@
+/* The version chooser: the first page, before either look is applied. It
+   stands on its own palette so it reads the same whichever look is chosen. */
+.ui-chooser { min-height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2rem; padding: 2rem 1rem; background: #1a1822; color: #e9dfc9; text-align: center; }
+.ui-chooser h1 { margin: 0; font: 600 2rem/1.2 "Hiragino Mincho ProN", "Yu Mincho", serif; letter-spacing: 0.12em; }
+.ui-lead, .ui-note { margin: 0; max-width: 40rem; line-height: 1.6; }
+.ui-note { color: #b9aebf; font-size: 0.85rem; }
+.ui-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2rem; width: 100%; max-width: 46rem; }
+.ui-option { flex: 1 1 18rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 1.1rem 1.2rem; text-align: left; border-radius: 10px; min-height: 11rem; }
+.ui-option.ui-tsukuroi { background: #211a14; color: #f0e6cf; border: 2px solid #ff6fae; border-radius: 3px; box-shadow: 0 0 10px rgba(255, 111, 174, 0.55), inset 0 0 6px rgba(255, 111, 174, 0.35); }
+.ui-option.ui-old { background: #11151f; color: #e8ecf6; border: 2px solid #4a5678; }
+.ui-option:focus-visible { outline: 3px solid #e9dfc9; outline-offset: 3px; }
+.ui-swatches { display: flex; gap: 0.3rem; }
+.ui-swatches i { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid rgba(233, 223, 201, 0.6); }
+.ui-title { font-size: 1.2rem; display: flex; gap: 0.6rem; align-items: baseline; }
+.ui-tag { font-size: 0.75rem; font-weight: 400; border: 1px solid currentColor; border-radius: 4px; padding: 0 0.35rem; }
+.ui-sub { font-size: 0.8rem; opacity: 0.85; }
+.ui-text { font-size: 0.92rem; line-height: 1.55; }
+.ui-switch { white-space: nowrap; }

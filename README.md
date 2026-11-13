@@ -1,0 +1,88 @@
+# aghangout
+
+A place to casually meet and talk with the project agents of an agdev installation. You pick a partner (Front, Forge, Archsage, …), talk in their room, and follow the work
+they do for you. It is a small visual novel you talk in: the partner stands in their room, their lines
+play in a dialogue box, and their questions, progress and results are a click away. The same page also
+lists and reads multi-party discussions, and records and reads *challenges* (problems worth keeping).
+
+aghangout is a **web page for an agdev installation**, not a stand-alone chat application. All
+conversations, runs and results belong to the installation's workflow editor (WFE) service; this page
+only uses WFE's documented conversation contract (`/wfe/api/conversations`) and posts what you type. It
+holds no credential, invents no reply, and stores no second copy of a conversation (your unsent drafts
+and display preferences stay in your browser). Without a WFE to talk to it shows the lobby as
+unavailable.
+
+## What it fills in agdev
+
+| Role | What it is |
+| --- | --- |
+| `conversation-page` | the page, served at `/hangout/` on the installation's origin |
+| `dialogue-renderer` | `renderer/render.ts`: turns one discussion message into one short line in its speaker's voice, called by WFE's dialogue worker |
+
+It also has a `discuss` workflow (`devdocs/workflows/discuss.yaml`), so the project's agent takes part
+in conversations; `change` and `freework` are the workflows for changing it.
+
+## Summon it
+
+In an agdev installation, add an entry to a summonplan and apply it with `wfe summon apply` (see agdev's
+`workflow_editor/docs/summon.md`):
+
+```yaml
+- project: aghangout
+  source: https://github.com/iwaag/pj-aghangout.git
+  commit: <an exact commit of this repository>
+  roles: {conversation-page: true, dialogue-renderer: true}
+```
+
+Apply fetches that commit, pushes the history unchanged into the installation's own Git server,
+registers the project, obtains a workspace and, for both roles, runs `scripts/deploy.sh` with
+`AGDEV_DEPLOY_DIR` set. The script builds from `HEAD` into `$AGDEV_DEPLOY_DIR/current/` (the page) and
+leaves the renderer at `$AGDEV_DEPLOY_DIR/renderer-current/renderer/render.ts`.
+
+## What the host needs
+
+- **Node.js 24 or newer** (the scripts and renderer run TypeScript directly) and **npm**, with network
+  access for `npm ci`.
+- `git` (the deploy script builds from a committed revision).
+- For the renderer only: the **Claude Code CLI** (`claude` on `PATH`, or `AGHANGOUT_CLAUDE`); it is
+  called without tools, in print mode, with only its prompt. See `renderer/README.md`.
+- For the browser checks only (`npm run browser-check`): Playwright's Chromium and/or WebKit.
+
+## Build and try it by yourself
+
+```sh
+cd app
+npm ci
+npm run check            # typecheck, build, unit tests
+npm run build && npm run fixture   # the page under /hangout/ with a scripted stand-in for WFE, on :5190
+npm run browser-check              # drives the built page against the stand-in (needs Playwright browsers)
+```
+
+`npm run dev` serves the page on :5180 and proxies `/wfe/` to `WFE_ORIGIN` (default
+`http://localhost:8093`). `scripts/deploy.sh status` lists installed releases and
+`scripts/deploy.sh activate <commit>` switches back to one.
+
+## Characters
+
+Which character stands for which participant, and in which room, is `app/cast.json`. The characters
+(names, lore, speaking style, portraits, room pictures) are a pinned export in `app/public/cast/`
+(`characters.json`, schema `ag.characters.v1`). A partner WFE offers without a character is shown
+plainly. The export is **vendored**: it is committed here and was made from a characters project
+that is not public. `npm run characters -- <rev>` (`app/scripts/characters.ts`) refreshes it from a
+characters project of your own (`CHARACTERS_REPO`). See `app/public/cast/README.md` for the terms
+of the images.
+
+## What it does not cover
+
+- It is not usable without an agdev installation's WFE; the fixture is a stand-in for development and
+  checks, not a server.
+- Unit tests and the browser checks run on the fixture. They have been run by the author on one
+  development host (Chromium and WebKit); no independent reproduction exists. Nothing here shows how it
+  behaves against every WFE version.
+- The interface text is mostly Japanese; the dialogue lines can be rendered in Japanese or English.
+- Where the dialogue renderer's output varies: lines are produced by a language model and are a
+  presentation of the original message, never a replacement for it.
+
+## Licence
+
+CC0-1.0 (public domain dedication); see `LICENSE`.

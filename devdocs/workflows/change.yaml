@@ -1,0 +1,40 @@
+# Workflow definition (ag.workflow.v2). Edit here or in the workflow editor.
+schema: ag.workflow.v2
+id: change
+name: Change the application
+intent: |-
+  Make one change to aghangout that a person asked for — a presentation,
+  character, room, interaction or connection change — check it against the
+  fixture in a browser, deploy it to /hangout/, and show the person the
+  served result.
+documentation:
+  policy: custom
+  plan: false
+  reports: false
+  final: true
+execution:
+  agent: aghangout-agent
+  profile: sonnet
+  guides: []
+repositories:
+  project: {path: ., access: editable}
+nodes:
+  change:
+    type: do
+    name: Change and check
+    description: |-
+      Change the application, run npm run check and the browser checks on the
+      fixture, and keep the screenshots that show the change.
+  deploy:
+    type: do
+    name: Deploy
+    description: |-
+      Commit, deploy that commit with scripts/deploy.sh, and confirm that the
+      served /hangout/ page is the new release.
+  confirm:
+    type: talk
+    name: Show the person
+    description: Tell the person what changed and where to look; take their view.
+edges:
+  - {from: change, to: deploy}
+  - {from: deploy, to: confirm}

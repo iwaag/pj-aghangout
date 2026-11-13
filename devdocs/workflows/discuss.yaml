@@ -1,0 +1,32 @@
+# Workflow definition (ag.workflow.v2). Edit here or in the workflow editor.
+schema: ag.workflow.v2
+id: discuss
+name: Discuss
+intent: |-
+  Speak for aghangout in one discussion it was invited to: answer the
+  question from what the application is and can do (its code, assets,
+  checks and deployment), respond to the other participants' actual words,
+  and say plainly what a change would take.
+documentation:
+  policy: custom
+  plan: false
+  reports: false
+  final: false
+execution:
+  agent: aghangout-agent
+  profile: sonnet
+  # A turn in a discussion has the coordinator's conversation slot (p16).
+  lane: conversation
+  guides: [agent/discuss.md]
+# A turn speaks in one discussion; it is never a request topic's or a
+# delegation's target (workflow_editor fix2).
+intake:
+  zulip: ""
+repositories:
+  project: {path: ., access: editable}
+nodes:
+  talk:
+    type: talk
+    name: Discuss
+    description: Read the discussion and the invitation, and contribute aghangout's view.
+    repositories: []

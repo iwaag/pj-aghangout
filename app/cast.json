@@ -1,0 +1,11 @@
+{
+ "schema": "aghangout.cast.v1",
+ "note": "Which character stands for which WFE participant here, the room each is met in, and the line the lobby says about them. Characters themselves come from the characters project's export in public/cast/ (npm run characters -- <rev>). A participant not listed is shown plainly with what WFE says about it.",
+ "rooms": { "lobby": "argue", "meeting": "argue" },
+ "participants": {
+  "front": { "character": "front", "room": "front", "role": "Your entrance to the whole system: she takes any request and gets it done with the right projects." },
+  "forge": { "character": "forge", "room": "project", "role": "Makes and changes media assets — images, sound, text — with what is proven to work here." },
+  "archsage": { "character": "archsage", "room": "project", "role": "Knows what the projects have learned, advises with sources, and runs studies." },
+  "ponderer": { "character": "ponderer", "room": "argue", "role": "Conducts discussions: decides what to ask whom and when it is enough, keeps their records and summaries, and learns from how they went." }
+ }
+}

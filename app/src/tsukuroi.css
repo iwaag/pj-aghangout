@@ -1,0 +1,295 @@
+/* Tsukuroi v3 (繕い電脳 · 灯の紙、穿つ札, "Lit paper, punched ticket") — the second look.
+   Source of the style: the aesthete project's idea `tsukuroi-v3` (guide.md and
+   sample.html there are authoritative; this file is their translation onto
+   aghangout's own pages). Loaded only when chosen (src/ui.ts) and scoped under
+   html[data-ui="tsukuroi"], so styles.css stays exactly as it was.
+   One rule for every component: an old Japanese information medium (andon,
+   kippu, hanko, kumiko, noren, tategaki, Nixie) that is also readable as
+   machine hardware; light enters at the seam and diffuses through paper.
+   Seam colour = speaker (--accent / --who / --c, set by src/ui.ts).
+   State is always a printed word; colour and lamps only repeat it.
+   CSS only: no image files, no filters, no backdrop-filter. */
+
+html[data-ui="tsukuroi"] {
+  --sumi: #16120e; --lacq: #211a14; --kumiko: #0f0c09; --dim2: #34291e;
+  --washi: #efe3c4; --washi-lo: #d9c9a2; --ink-p: #1b1510; --ink2: #4a3d30;
+  --cream: #f0e6cf; --muted: #d3c8b4; --amber: #ffb23e;
+  --night: var(--sumi); --wall: var(--lacq); --thread: #a39782;
+  --ink: var(--cream); --dim: var(--muted);
+  --glass: var(--lacq); --glass-strong: var(--lacq);
+  --line: var(--thread); --accent: #ff6fae;
+  --bad: var(--cream); --ask: var(--cream); --busy: var(--cream);
+  --paper: var(--sumi); --paper-2: var(--lacq); --paper-line: #4a3d30;
+  --font: "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --serif: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "MS Gothic", monospace;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .22  0 0 0 0 .12  0 0 0 .32 0'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+  --scan: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px);
+}
+html[data-ui="tsukuroi"], html[data-ui="tsukuroi"] body {
+  color: var(--cream);
+  background: var(--scan), radial-gradient(900px 400px at 15% -10%, color-mix(in srgb, #ff6fae 18%, transparent), transparent 70%),
+    radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.53) 100%), linear-gradient(176deg, #3a2a20, var(--sumi) 70%) fixed;
+}
+/* CRT scanlines over the whole page: decorative, 7% x .8, never over text at higher strength */
+html[data-ui="tsukuroi"] body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50; background: var(--scan); mix-blend-mode: multiply; opacity: 0.8; }
+[data-ui="tsukuroi"] a { color: var(--cream); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+[data-ui="tsukuroi"] :focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
+
+/* lit paper, defined on the element itself so --c (the seam) is its own */
+[data-ui="tsukuroi"] :is(.card, .msg, .out, .brief, .ov-next, .human-reviews, .sh-bubble, .input, .lane-wait .disc-row) {
+  /* lit paper: grain, solder pads on the kumiko grid, the grid, the seam bleeding in from the left */
+  --lit: var(--grain),
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--c, var(--accent)) 38%, transparent) 0, transparent 1.5px) 0 0 / 24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ink-p) 9%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(0deg, color-mix(in srgb, var(--ink-p) 9%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--c, var(--accent)) 42%, var(--washi)), var(--washi) 55%, var(--washi-lo)) var(--washi);
+}
+
+/* ---- hanko: a square seal, one ink kanji, the full name always printed beside it */
+[data-ui="tsukuroi"] .seal, [data-ui="tsukuroi"] :is(.m-who, .card-name)[data-seal]::before {
+  display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 2px; flex: none;
+  background: var(--c, var(--who, var(--accent))); color: var(--ink-p); font: 700 10px/1 var(--serif); vertical-align: -2px; margin-right: 0.4rem;
+  box-shadow: inset 0 0 0 1px #0004, 1px 1px 0 #0006, -0.5px 0 0 color-mix(in srgb, var(--c, var(--who, var(--accent))) 40%, transparent);
+}
+[data-ui="tsukuroi"] :is(.m-who, .card-name)[data-seal]::before { content: attr(data-seal); }
+[data-ui="tsukuroi"] .m-person .m-who[data-seal]::before { background: #ff6fae; }
+[data-ui="tsukuroi"] .card-name[data-seal]::before { width: 22px; height: 22px; font-size: 14px; vertical-align: -4px; }
+[data-ui="tsukuroi"] .seal + .seal { margin-left: -0.2rem; }
+
+/* ---- paper: lit washi with the trace grid (andon). Ink on paper >= 10:1 ----- */
+[data-ui="tsukuroi"] :is(.card, .msg, .out, .brief, .ov-next, .human-reviews, .sh-bubble, .lane-wait .disc-row) {
+  position: relative; border: 0; border-radius: 3px; background: var(--lit); background-color: var(--washi);
+  color: var(--ink-p); --ink: var(--ink-p); --dim: var(--ink2); --ask: var(--ink-p); --bad: var(--ink-p);
+}
+[data-ui="tsukuroi"] :is(.msg, .out, .brief, .ov-next, .sh-bubble) { --c: var(--who, var(--accent)); }
+[data-ui="tsukuroi"] :is(.card, .msg, .out, .brief, .ov-next, .human-reviews, .sh-bubble, .dialogue)::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 3px 0 0 3px; pointer-events: none;
+  background: linear-gradient(var(--c, var(--accent)), var(--c, var(--accent)));
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--c, var(--accent)) 65%, transparent), inset -1px 0 0 #0006;
+}
+[data-ui="tsukuroi"] :is(.card, .msg, .out, .brief, .ov-next, .human-reviews, .dialogue) { --c: var(--who, var(--accent)); }
+[data-ui="tsukuroi"] :is(.card, .msg, .out, .brief, .ov-next, .human-reviews) {
+  box-shadow: 0 0 0 2px var(--sumi), 0 0 0 3px color-mix(in srgb, var(--c) 60%, transparent), 0 0 24px 2px color-mix(in srgb, var(--c) 28%, transparent);
+}
+[data-ui="tsukuroi"] :is(.msg, .out, .brief, .ov-next, .human-reviews, .card) { padding-left: calc(var(--pl, 0.9rem) + 4px); }
+[data-ui="tsukuroi"] :is(.msg, .out, .brief, .ov-next, .human-reviews, .card) a { color: inherit; }
+
+/* ---- bubbles = telegram slips: seam edge, sprocket holes on the right edge ---- */
+[data-ui="tsukuroi"] .msg::after, [data-ui="tsukuroi"] .out::after { content: ""; position: absolute; right: -1px; top: 6px; bottom: 6px; width: 3px; pointer-events: none; background: radial-gradient(circle, var(--sumi) 1.2px, transparent 1.6px) 0 0 / 3px 7px; }
+[data-ui="tsukuroi"] .msg.m-person { --who: #ff6fae; margin-left: 12%; padding-left: 0.9rem; padding-right: calc(0.9rem + 4px); }
+[data-ui="tsukuroi"] .msg.m-person::before { left: auto; right: 0; border-radius: 0 3px 3px 0; }
+[data-ui="tsukuroi"] .msg.m-person::after { right: auto; left: -1px; }
+[data-ui="tsukuroi"] .m-head { color: var(--ink2); font-family: var(--mono); font-size: 0.75rem; }
+[data-ui="tsukuroi"] .m-who, [data-ui="tsukuroi"] .m-person .m-who { color: var(--ink-p); font: 700 0.8125rem var(--mono); letter-spacing: 0.04em; }
+[data-ui="tsukuroi"] :is(.m-run, .m-no, .m-author, .m-kind) { color: inherit; }
+[data-ui="tsukuroi"] .m-kind { border-color: currentColor; border-radius: 2px; }
+[data-ui="tsukuroi"] .m-text { background: transparent; }
+[data-ui="tsukuroi"] .msg.asks-you { outline: 2px dashed var(--ink-p); outline-offset: 3px; }
+[data-ui="tsukuroi"] .unread-mark { color: var(--cream); border-top-color: var(--cream); }
+[data-ui="tsukuroi"] .msg.short-open .m-text { border-left-color: currentColor; }
+[data-ui="tsukuroi"] .sh-bubble { box-shadow: 0 0 0 1px #000; }
+[data-ui="tsukuroi"] .sh-bubble:hover { filter: brightness(1.04); }
+[data-ui="tsukuroi"] .sh-face { border-color: var(--who, var(--thread)); background: var(--sumi); border-radius: 3px; }
+[data-ui="tsukuroi"] .sh-face.plain { color: var(--cream); }
+[data-ui="tsukuroi"] :is(.sh-back, .sh-hint, .sh-wait) { color: var(--ink2); }
+[data-ui="tsukuroi"] .out.failed { outline: 2px dashed var(--ink-p); outline-offset: 2px; }
+
+/* ---- the lamp: a square bakelite pilot lamp; working steps, done is steady, failed is dark -- */
+[data-ui="tsukuroi"] :is(.st-word, .st, .seat-state, .human-review-state)::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; vertical-align: -1px; border-radius: 2px; background: var(--thread); border: 0; outline: 3px solid var(--kumiko); }
+[data-ui="tsukuroi"] .dots::before { content: ""; width: 10px; height: 10px; margin-right: 0.4rem; border-radius: 2px; vertical-align: -1px; background: var(--accent); outline: 3px solid var(--kumiko); box-shadow: 0 0 7px var(--accent); animation: tsukuroi-lamp 1.6s steps(2, jump-none) infinite; }
+[data-ui="tsukuroi"] .st.busy::before, [data-ui="tsukuroi"] .st-word.tone-busy::before, [data-ui="tsukuroi"] .seat-state:not(.waiting)::before { background: var(--accent); box-shadow: 0 0 7px var(--accent); animation: tsukuroi-lamp 1.6s steps(2, jump-none) infinite; }
+[data-ui="tsukuroi"] .st.busy:has(.dots)::before { display: none; }
+[data-ui="tsukuroi"] :is(.st.ok, .st-word.tone-open, .human-review-state)::before, [data-ui="tsukuroi"] .st-word.tone-ok::before { background: var(--accent); box-shadow: 0 0 7px var(--accent); }
+[data-ui="tsukuroi"] :is(.st.bad, .st-word.tone-bad, .st-word.tone-owed)::before { background: #2a2420; border: 2px solid #b3a794; box-shadow: none; }
+[data-ui="tsukuroi"] :is(.st.ask, .st-word.tone-you)::before { background: #fff; box-shadow: 0 0 7px #fff; }
+[data-ui="tsukuroi"] .st-word, [data-ui="tsukuroi"] .st { color: var(--cream); }
+[data-ui="tsukuroi"] .st-word { border-color: var(--thread); background: var(--kumiko); border-radius: 2px; font-family: var(--mono); font-size: 0.75rem; }
+[data-ui="tsukuroi"] .st-word.tone-you { background: var(--washi); color: var(--ink-p); border-color: var(--ink-p); font-weight: 700; }
+[data-ui="tsukuroi"] :is(.msg, .ov-next, .lane-wait .disc-row, .card) .st-word { background: transparent; color: var(--ink-p); border-color: var(--ink2); }
+[data-ui="tsukuroi"] :is(.msg, .ov-next, .lane-wait .disc-row, .card) .st-word::before { outline-color: var(--washi); }
+@keyframes tsukuroi-lamp { 50% { opacity: 0.25; } }
+
+/* ---- lobby: partner cards are andon; the title is a signboard in Mincho ----- */
+[data-ui="tsukuroi"] .lobby, [data-ui="tsukuroi"] .lobby-hero { background: transparent; }
+[data-ui="tsukuroi"] .lobby-head h1, [data-ui="tsukuroi"] .who strong, [data-ui="tsukuroi"] :is(.overview h1, .plate .name) {
+  font-family: var(--serif); letter-spacing: 0.14em; font-weight: 700; color: var(--washi);
+  text-shadow: 1px 0 0 color-mix(in srgb, #ff6fae 55%, transparent), -1px 0 0 color-mix(in srgb, #5aa9e6 55%, transparent); /* ukiyo-e misregistration, static */
+}
+[data-ui="tsukuroi"] .lobby-head h1 { font-size: 1.7rem; }
+[data-ui="tsukuroi"] .lobby-head p { color: var(--muted); text-shadow: none; }
+[data-ui="tsukuroi"] .lobby-foot { color: var(--muted); text-shadow: none; }
+[data-ui="tsukuroi"] .notice { background: var(--kumiko); border: 1px solid var(--thread); border-radius: 3px; color: var(--cream); backdrop-filter: none; }
+[data-ui="tsukuroi"] .card { text-align: left; transition: none; --pl: 1rem; }
+[data-ui="tsukuroi"] .card:not(:disabled):hover { transform: none; filter: brightness(1.05); }
+[data-ui="tsukuroi"] .card:disabled { background: var(--grain), linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, var(--dim2)), var(--dim2) 70%); color: var(--cream); --dim: var(--muted); box-shadow: 0 0 0 1px #000; opacity: 1; }
+[data-ui="tsukuroi"] .card:disabled .card-name { color: var(--cream); }
+[data-ui="tsukuroi"] .card-name { color: var(--ink-p); font-family: var(--serif); font-weight: 700; }
+[data-ui="tsukuroi"] :is(.card-last, .card-meta, .card-role) { color: inherit; }
+[data-ui="tsukuroi"] .card-meta { font-family: var(--mono); font-size: 0.75rem; }
+[data-ui="tsukuroi"] .card-problem { color: inherit; font-weight: 700; }
+[data-ui="tsukuroi"] .card-face { border-radius: 3px; border: 2px solid var(--accent); box-shadow: 0 0 0 1px #000; }
+[data-ui="tsukuroi"] .card-face.plain { background: var(--sumi); color: var(--cream); }
+[data-ui="tsukuroi"] .ui-switch { color: var(--muted); }
+
+/* ---- header, tabs, buttons: bakelite switches with a pilot lamp ------------- */
+[data-ui="tsukuroi"] .top, [data-ui="tsukuroi"] .room.mode-read .top { min-height: 56px; background: var(--kumiko); border-bottom: 2px solid #000; position: relative; box-shadow: 0 1px 0 #ffffff14; }
+[data-ui="tsukuroi"] .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 1px; background: linear-gradient(90deg, #ff6fae, #5aa9e6, #e8a33d, transparent 70%); opacity: 0.8; pointer-events: none; }
+[data-ui="tsukuroi"] .home, [data-ui="tsukuroi"] .nick { color: var(--muted); }
+[data-ui="tsukuroi"] :is(.back, .tab, .nav, .small-btn, .modebtn, .view, .filter, .dl-opt, .to, .new, .select-toggle, .more, .jump, .cite, .attach-file, .reply-now, .sel-close, .linklike.x, .send, .ch-lobby-open, .closeconv) {
+  display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(180deg, #3a2f26, #241c15); color: var(--cream); border: 0; border-radius: 3px; font-weight: 700;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 #ffffff2a, inset 0 -2px 0 #0008, 0 2px 0 #000;
+}
+[data-ui="tsukuroi"] :is(.back, .tab, .nav, .small-btn, .modebtn, .view, .filter, .dl-opt, .new, .select-toggle, .more, .jump, .attach-file, .reply-now, .sel-close, .send, .ch-lobby-open)::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 1px; background: #8f8472; }
+[data-ui="tsukuroi"] :is(.tab, .view, .filter, .dl-opt, .to, .select-toggle, .modebtn)[aria-pressed="true"] { background: linear-gradient(180deg, #4a3d30, #2c231a); }
+[data-ui="tsukuroi"] :is(.tab, .view, .filter, .dl-opt, .select-toggle, .modebtn)[aria-pressed="true"]::before { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+[data-ui="tsukuroi"] .send { background: linear-gradient(180deg, #ff8fc0, #e0609a); color: var(--ink-p); box-shadow: 0 0 0 1px #000, inset 0 1px 0 #fff8, inset 0 -2px 0 #0004, 0 2px 0 #000, 0 0 14px #ff6fae88; }
+[data-ui="tsukuroi"] .send::before { background: var(--ink-p); }
+[data-ui="tsukuroi"] .badge { background: var(--amber); color: var(--ink-p); border-radius: 2px; }
+[data-ui="tsukuroi"] .dest { color: var(--muted); border-color: var(--thread); border-radius: 2px; font-family: var(--mono); }
+[data-ui="tsukuroi"] .kind, [data-ui="tsukuroi"] :is(.k-question, .k-result, .k-progress, .k-synthesis) { color: var(--cream); border-color: var(--thread); }
+[data-ui="tsukuroi"] .room-actions .closeconv.reopen { background: linear-gradient(180deg, #3a2f26, #241c15); border: 0; }
+[data-ui="tsukuroi"] .room-actions .closeconv { color: var(--cream); }
+[data-ui="tsukuroi"] .room-actions .closeconv .hint { color: var(--muted); }
+/* Nixie / 7-segment counters */
+[data-ui="tsukuroi"] .count { display: inline-block; font: 700 0.8125rem/1 var(--mono); color: var(--amber); background: #0b0805; border: 1px solid #000; border-radius: 4px; padding: 2px 6px; margin-left: 4px; text-shadow: 0 0 6px #ff8a1f, 0 0 1px #ffe0a0; box-shadow: inset 0 0 6px #000, 0 0 0 1px #ffffff12; }
+
+/* ---- the room: dialogue (lit-from-seam lacquer panel), seats, reader ------- */
+[data-ui="tsukuroi"] .room { background: linear-gradient(rgba(22, 18, 14, 0.55), rgba(22, 18, 14, 0.9)), var(--room) center / cover no-repeat; }
+[data-ui="tsukuroi"] .room.mode-read { background: transparent; }
+[data-ui="tsukuroi"] .portrait, [data-ui="tsukuroi"] .seat-face { border: 2px solid var(--accent); border-radius: 3px; box-shadow: 0 0 0 1px #000; }
+[data-ui="tsukuroi"] .seat.speaking .seat-face { box-shadow: 0 0 0 1px #000, 0 0 10px var(--accent); }
+[data-ui="tsukuroi"] :is(.seat-name, .seat-state) { color: var(--cream); text-shadow: none; background: var(--kumiko); border-radius: 2px; padding: 0 0.4rem; font-size: 0.75rem; }
+[data-ui="tsukuroi"] .dialogue {
+  position: relative; border: 0; border-radius: 3px; padding-left: calc(1rem + 4px); color: var(--cream); backdrop-filter: none;
+  background: var(--grain), linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, var(--dim2)), var(--dim2) 70%); background-color: var(--dim2);
+  box-shadow: 0 0 0 2px var(--sumi), 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 24px 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+[data-ui="tsukuroi"] .dialogue.synthesis { outline: 2px dashed var(--accent); outline-offset: 3px; }
+[data-ui="tsukuroi"] .plate { color: var(--muted); font-family: var(--mono); }
+[data-ui="tsukuroi"] .line { padding-right: 1.5rem; }
+[data-ui="tsukuroi"] .line.typing::after { color: var(--cream); }
+[data-ui="tsukuroi"] .narration { color: var(--muted); }
+[data-ui="tsukuroi"] .chip { background: var(--kumiko); color: var(--cream); border: 1px solid var(--thread); border-radius: 2px; font-family: var(--mono); }
+[data-ui="tsukuroi"] .chip:is(.review, .answer, .inv-answered, .inv-failed, .inv-unanswered) { border: 1.5px dotted var(--cream); border-left-style: dotted; }
+[data-ui="tsukuroi"] .panel { background: var(--kumiko); color: var(--cream); border-left: 2px solid #000; backdrop-filter: none; box-shadow: inset 1px 0 0 #ffffff14; }
+[data-ui="tsukuroi"] .panel h2 { color: var(--washi); font-family: var(--serif); letter-spacing: 0.1em; }
+[data-ui="tsukuroi"] .panel h3, [data-ui="tsukuroi"] .transcript-head, [data-ui="tsukuroi"] .ov dt { color: var(--cream); }
+[data-ui="tsukuroi"] .panel :is(.history li, .work li, .talks button) { background: var(--grain), var(--dim2); border: 0; border-radius: 3px; color: var(--cream); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffffff0f; }
+[data-ui="tsukuroi"] .history .h-person { border-left: 4px solid #ff6fae; }
+[data-ui="tsukuroi"] :is(.h-note, .h-note.bad, .tone-attention, .tone-bad, .tone-error, .tone-waiting, .tone-ok, .tone-busy, .inv .w-status) { color: var(--cream); }
+[data-ui="tsukuroi"] .talks .current button { box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--accent); }
+[data-ui="tsukuroi"] .reader { background: transparent; }
+[data-ui="tsukuroi"] .overview { border-bottom: 2px solid #000; }
+[data-ui="tsukuroi"] .ov-meta, [data-ui="tsukuroi"] .ov-empty, [data-ui="tsukuroi"] .ov-jump { color: var(--muted); font-family: var(--mono); }
+[data-ui="tsukuroi"] .ov-missing { color: var(--cream); }
+[data-ui="tsukuroi"] .ov-next { --who: #ff6fae; }
+[data-ui="tsukuroi"] .ov-next li:is(.tone-you, .tone-bad, .tone-owed, .tone-busy) { color: inherit; }
+[data-ui="tsukuroi"] .brief { --who: var(--thread); }
+[data-ui="tsukuroi"] .dl-note, [data-ui="tsukuroi"] .dl-label, [data-ui="tsukuroi"] .small, [data-ui="tsukuroi"] .empty { color: var(--muted); }
+[data-ui="tsukuroi"] :is(.msg, .ov-next, .brief, .human-reviews, .out) :is(.small, .empty, .dl-note) { color: var(--ink2); }
+[data-ui="tsukuroi"] .ov-next :is(h2, li, p, .linklike) { color: var(--ink-p); }
+
+/* ---- the input bar: a typewriter line on paper, the counter's pink seam ----- */
+[data-ui="tsukuroi"] .composer { background: linear-gradient(0deg, #0006, transparent), var(--kumiko); border-top: 2px solid #000; }
+[data-ui="tsukuroi"] .input { background: var(--lit); background-color: var(--washi); --c: #ff6fae; color: var(--ink-p); border: 0; border-radius: 2px; caret-color: #b3175f; box-shadow: 0 0 0 1px #000, 0 0 0 3px rgba(255, 111, 174, 0.7), 0 0 14px rgba(255, 111, 174, 0.55); }
+[data-ui="tsukuroi"] .input::placeholder { color: var(--ink2); font-family: var(--mono); opacity: 1; }
+[data-ui="tsukuroi"] .input:focus { outline: 3px solid var(--cream); outline-offset: 4px; }
+[data-ui="tsukuroi"] :is(.replyto, .file-note, .attach-open, .attach-chip .x) { color: var(--cream); }
+[data-ui="tsukuroi"] .human-reviews { --who: var(--thread); }
+[data-ui="tsukuroi"] .human-reviews h2 { color: var(--ink-p); }
+[data-ui="tsukuroi"] :is(.human-review-info small, .human-review-state) { color: var(--ink2); }
+[data-ui="tsukuroi"] .human-reviews .small-btn { color: var(--cream); }
+
+/* ---- the conversation list: four lanes by state, each a tategaki spine + a rail ------ */
+[data-ui="tsukuroi"] .discussions { color: var(--cream); }
+[data-ui="tsukuroi"] .disc-head h2 { font-family: var(--serif); letter-spacing: 0.1em; color: var(--washi); }
+[data-ui="tsukuroi"] .disc-note, [data-ui="tsukuroi"] :is(.d-meta, .d-note, .d-coverage) { color: var(--muted); }
+[data-ui="tsukuroi"] .d-meta { font-family: var(--mono); font-size: 0.75rem; }
+[data-ui="tsukuroi"] .lanes { display: flex; flex-direction: column; gap: 10px; margin-top: 0.6rem; }
+[data-ui="tsukuroi"] .lane { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; }
+[data-ui="tsukuroi"] .lane .spine {
+  writing-mode: vertical-rl; text-orientation: upright; display: flex; align-items: center; gap: 8px; padding: 6px 0;
+  font: 700 11px/1 var(--serif); letter-spacing: 0.2em; color: var(--muted); border-right: 2px solid #000; box-shadow: inset -1px 0 0 #ffffff1a; background: linear-gradient(180deg, #ffffff0d, transparent);
+}
+[data-ui="tsukuroi"] .lane .spine i { font: 700 11px var(--mono); font-style: normal; writing-mode: horizontal-tb; color: var(--amber); text-shadow: 0 0 5px #ff8a1f88; }
+[data-ui="tsukuroi"] .lane-wait .spine { color: #ffd0e4; }
+[data-ui="tsukuroi"] .disc-list, [data-ui="tsukuroi"] .disc-row { border-color: transparent; }
+[data-ui="tsukuroi"] .lane .disc-list { list-style: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+[data-ui="tsukuroi"] .lane .disc-row { position: relative; border: 0; border-radius: 3px; }
+[data-ui="tsukuroi"] .disc-link { display: grid; grid-template-columns: minmax(0, 1fr); color: var(--cream); padding: 9px 12px 9px 18px; border-radius: 3px; position: relative; }
+[data-ui="tsukuroi"] .lane .disc-row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 3px 0 0 3px; pointer-events: none; z-index: 1; background: linear-gradient(var(--c), var(--c2, var(--c))); box-shadow: 0 0 10px 1px color-mix(in srgb, var(--c) 65%, transparent), inset -1px 0 0 #0006; }
+[data-ui="tsukuroi"] .d-title { font-family: var(--serif); font-weight: 700; font-size: 0.9375rem; line-height: 1.3; margin: 0; }
+[data-ui="tsukuroi"] .d-who { display: flex; align-items: center; gap: 4px; margin: 3px 0 0; font-size: 0.75rem; }
+[data-ui="tsukuroi"] .d-who .seal { margin-right: 0; }
+[data-ui="tsukuroi"] .d-who-names { margin-left: 4px; }
+[data-ui="tsukuroi"] .d-label.is-brief, [data-ui="tsukuroi"] .d-label { background: var(--ink-p); color: var(--washi); border-radius: 2px; }
+[data-ui="tsukuroi"] .lane :is(.d-action) { color: inherit; text-decoration: underline; }
+[data-ui="tsukuroi"] :is(.d-summary, .d-text, .d-title) { color: inherit; }
+[data-ui="tsukuroi"] .stub { display: none; }
+/* 1. waiting = andon: lit paper, light enters at the seam; a kippu stub on the right */
+[data-ui="tsukuroi"] .lane-wait .disc-row { color: var(--ink-p); box-shadow: 0 0 0 2px var(--sumi), 0 0 0 3px color-mix(in srgb, var(--c) 60%, transparent), 0 0 24px 2px color-mix(in srgb, var(--c) 30%, transparent); --dim: var(--ink2); }
+[data-ui="tsukuroi"] .lane-wait .disc-row::before { z-index: 2; }
+[data-ui="tsukuroi"] .lane-wait .disc-link { color: var(--ink-p); grid-template-columns: minmax(0, 1fr) 100px; padding: 0; }
+[data-ui="tsukuroi"] .lane-wait .disc-link > :not(.stub) { grid-column: 1; margin-left: 18px; margin-right: 10px; }
+[data-ui="tsukuroi"] .lane-wait .disc-link > :first-child { margin-top: 9px; }
+[data-ui="tsukuroi"] .lane-wait .disc-link > :last-child, [data-ui="tsukuroi"] .lane-wait .disc-link > .visually-hidden + * { margin-bottom: 9px; }
+[data-ui="tsukuroi"] .lane-wait :is(.d-meta, .d-coverage, .d-who) { color: var(--ink2); }
+[data-ui="tsukuroi"] .lane-wait .stub {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px; grid-column: 2; grid-row: 1 / span 8; position: relative; padding: 8px 8px 8px 12px;
+  border-left: 2px dotted color-mix(in srgb, var(--ink-p) 55%, transparent); font: 11px/1.25 var(--mono); color: var(--ink2); background: linear-gradient(180deg, #0000, #0001);
+}
+[data-ui="tsukuroi"] .stub::before, [data-ui="tsukuroi"] .stub::after { content: ""; position: absolute; left: -7px; width: 12px; height: 12px; border-radius: 50%; background: var(--sumi); }
+[data-ui="tsukuroi"] .stub::before { top: -6px; }
+[data-ui="tsukuroi"] .stub::after { bottom: -6px; }
+[data-ui="tsukuroi"] .stub b { font: 700 12px/1.2 var(--font); color: var(--ink-p); border: 1.5px solid var(--ink-p); padding: 1px 4px; border-radius: 2px; align-self: flex-start; }
+[data-ui="tsukuroi"] .stub .no { letter-spacing: 0.08em; }
+[data-ui="tsukuroi"] .stub time.late { color: #8a1d3e; font-weight: 700; }
+/* 2. under way = an unlit lantern behind a noren; the light runs along the curtain strip */
+[data-ui="tsukuroi"] .lane-run .disc-row, [data-ui="tsukuroi"] .lane-idle .disc-row {
+  background: var(--grain), linear-gradient(90deg, color-mix(in srgb, var(--c) 26%, var(--dim2)), var(--dim2) 70%); background-blend-mode: soft-light, normal;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #ffffff0f; color: var(--cream);
+}
+[data-ui="tsukuroi"] .lane-run .disc-link { padding-bottom: 20px; }
+[data-ui="tsukuroi"] .lane-run .disc-row::after {
+  content: ""; position: absolute; left: 5px; right: 0; bottom: 0; height: 7px; border-radius: 0 0 3px 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 90%, #fff), transparent) 0 100% / 60% 2px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--c) 28%, #0b0805) 0 17px, #0b0805 17px 20px);
+  animation: tsukuroi-noren 2.4s linear infinite;
+}
+@keyframes tsukuroi-noren { from { background-position: -70% 100%, 0 0; } to { background-position: 170% 100%, 0 0; } }
+/* 3. resting (open, nothing recorded) = the lantern unlit, no curtain */
+[data-ui="tsukuroi"] .lane-idle .disc-link { padding-bottom: 9px; }
+/* 4. ended = a punched ticket: a notch cut at the top, the 済 stamp, quieter */
+[data-ui="tsukuroi"] .lane-done .disc-row {
+  background: var(--grain), linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, #201912), #1b150f 70%); color: var(--muted);
+  -webkit-mask: radial-gradient(circle 5px at calc(100% - 22px) 0, #0000 98%, #000); mask: radial-gradient(circle 5px at calc(100% - 22px) 0, #0000 98%, #000);
+}
+[data-ui="tsukuroi"] .lane-done .disc-row::before { opacity: 0.5; box-shadow: none; }
+[data-ui="tsukuroi"] .lane-done .disc-link { padding-top: 6px; padding-bottom: 6px; }
+[data-ui="tsukuroi"] .lane-done .d-title { font-weight: 400; font-size: 0.8125rem; color: #ddd2bd; }
+[data-ui="tsukuroi"] .lane-done .d-title::before { content: "済"; display: inline-block; font: 700 11px var(--serif); border: 1px solid currentColor; padding: 0 2px; margin-right: 6px; border-radius: 2px; }
+[data-ui="tsukuroi"] .lane-done .d-summary { font-size: 0.8125rem; }
+[data-ui="tsukuroi"] .disc-link:hover, [data-ui="tsukuroi"] .disc-link:focus-visible { background: #ffffff10; }
+[data-ui="tsukuroi"] .lane-wait .disc-link:hover, [data-ui="tsukuroi"] .lane-wait .disc-link:focus-visible { background: #0000000d; }
+[data-ui="tsukuroi"] .disc-row.is-selected { outline: 2px solid var(--c, var(--accent)); outline-offset: 3px; }
+[data-ui="tsukuroi"] .lane-done .disc-row.is-selected { -webkit-mask: none; mask: none; }
+[data-ui="tsukuroi"] .disc-row.selecting { display: flex; align-items: center; }
+[data-ui="tsukuroi"] .disc-row.selecting .disc-link { flex: 1; min-width: 0; }
+[data-ui="tsukuroi"] .lane-wait .disc-row.selecting { display: block; }
+[data-ui="tsukuroi"] .sel-bar { background: var(--kumiko); border: 1px solid var(--thread); border-radius: 3px; }
+[data-ui="tsukuroi"] .sel-box { accent-color: #ff6fae; }
+[data-ui="tsukuroi"] :is(.sel-report li.tone-ok, .sel-report li.tone-bad) { color: var(--cream); }
+[data-ui="tsukuroi"] .sel-close { box-shadow: 0 0 0 1px #000, 0 0 0 2px #b3a794, inset 0 -2px 0 #0008; }
+[data-ui="tsukuroi"] .lobby-challenges { color: var(--cream); }
+[data-ui="tsukuroi"] .ch-lobby-open { min-height: 2.75rem; padding: 0.4rem 1rem; }
+
+@media (max-width: 700px) {
+  [data-ui="tsukuroi"] .lane { grid-template-columns: 22px minmax(0, 1fr); gap: 6px; }
+}
+/* motion is optional: none of it survives reduced motion (the lamps get a dashed outline instead) */
+@media (prefers-reduced-motion: reduce) {
+  [data-ui="tsukuroi"] *, [data-ui="tsukuroi"] *::before, [data-ui="tsukuroi"] *::after { animation: none !important; transition: none !important; }
+  [data-ui="tsukuroi"] .lane-run .disc-row::after { background-position: 50% 100%, 0 0; }
+  [data-ui="tsukuroi"] .dots::before, [data-ui="tsukuroi"] .st.busy::before, [data-ui="tsukuroi"] .st-word.tone-busy::before, [data-ui="tsukuroi"] .seat-state:not(.waiting)::before { outline: 2px dashed var(--accent); outline-offset: 1px; }
+}

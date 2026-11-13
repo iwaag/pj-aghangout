@@ -1,0 +1,16 @@
+# Project definition (ag.project.v2). Repositories come from .gitmodules.
+
+schema: ag.project.v2
+id: aghangout
+name: aghangout (meet project agents)
+devdocs: directory
+intent: "A place to casually meet and talk directly with characterized project agents: pick a character (Front, forge, archsage), talk in their room, and follow the work they do for you. The application owns the experience — which character stands for which participant, rooms, playback, navigation, input and display preferences (the characters themselves are the characters project's, read from a pinned export); WFE owns conversations and execution through its documented conversation contract."
+goals:
+  - A person picks a project agent and talks with it directly, seeing its replies, questions, work status and results
+  - Character and room presentation is the project's own, changeable and redeployable without rebuilding the rest of the agdev installation
+  - "Conversations, runs and results stay WFE's: the application only uses the client contract"
+areas:
+  app: {description: "The application (Vite + TypeScript): src/, cast.json (participant → character), public/cast/ (the pinned characters export), test/, fixture/ (a stand-in for WFE's conversation API), checks/ (browser checks)"}
+  scripts: {description: "deploy.sh: build a committed revision and make it the release served at /hangout/"}
+# Project guides (workflow_editor p13): every workflow inherits them.
+guides: [agent/guide.md]
