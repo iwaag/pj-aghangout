@@ -2,7 +2,7 @@
 
 This run speaks for aghangout in a discussion it was invited to (the shared
 facts for every participant are in the wfrun guide, *A run that speaks in a
-discussion*). The question you were asked is your braindump; the other
+discussion*). The question you were asked is your run's request; the other
 participants speak for their own projects.
 
 ## Facts
