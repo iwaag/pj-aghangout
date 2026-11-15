@@ -43,10 +43,11 @@
 // draws and wires. WFE's view is the authority: nothing here invents a
 // speaker, a reply, a status, a recipient or a conclusion.
 
-import { ApiError, newConversationId, newToken, type Api, type AttachmentFiles, type Category, type ChallengeAttachment, type ConversationRow, type ConversationView, type DialogueItem, type DialogueRead, type Message, type Participant, type ProgressNode, type ProgressStretch, type WorkflowRecord } from './api.ts'
+import { ApiError, newConversationId, newToken, type Api, type AttachmentFiles, type Category, type BraindumpAttachment, type ChallengeAttachment, type ConversationRow, type ConversationView, type DialogueItem, type DialogueRead, type Message, type Participant, type ProgressNode, type ProgressStretch, type WorkflowRecord } from './api.ts'
 import { admit, canAttach, messageFiles, nameFor, pendingTray, sendError, toSendFiles } from './files.ts'
 import { dropFiles, filesFor, keepFiles } from './filestore.ts'
 import { attachmentTray, ChallengePanel, messageAttachments } from './challenges.ts'
+import { citeLabel, citeNote, CitePanel, citeTray, messageCites } from './cites.ts'
 import { characterOf, personAccent, sharedAccent, initials, MEETING_ROOM, type Character } from './characters.ts'
 import { isTsukuroi, PERSON_SEAL, sealChar } from './ui.ts'
 import { ACTIVITY_JA, activityWords, addressable, archiveWords, asking, conductorOf, conductorWords, decisions, handoffs, invitable, invitationLines, lastMessageId, merge, NODE_STATE_JA, openRequests, partnerOf, pendingActivities, projectMembers, reached, recipients, recipientWords, reviews, speakerOf, stretchLine, syntheses, titleFrom, underWay, unfolded, work, type Recipients, type RequestLine } from './conversation.ts'
@@ -63,7 +64,7 @@ const POLL_HIDDEN_MS = 20000
 // otherwise only when a new message arrives (never on every poll).
 const DIALOGUE_PENDING_MS = 4000
 const DIALOGUE_LABEL: Record<local.DialoguePref, string> = { ja: '短い表示（日本語）', en: '短い表示（English）', original: '原文' }
-type Panel = 'progress' | 'requests' | 'work' | 'members' | 'records' | 'details' | 'talks' | 'workflow' | 'challenges'
+type Panel = 'progress' | 'requests' | 'work' | 'members' | 'records' | 'details' | 'talks' | 'workflow' | 'challenges' | 'braindumps'
 // What each kind of message is, in the readers' words.
 const KIND_JA: Record<string, string> = { reply: '返答', question: '質問', progress: '途中経過', result: '結果', synthesis: '要約（解釈）', announce: 'アナウンス', message: '' }
 const ROLE_JA: Record<string, string> = { converse: '1対1の応対', discuss: '複数での応対', conduct: '進行', deliver: '作業中のrunへ', await: '結果待ち' }
@@ -171,6 +172,7 @@ export class Room {
   private fileInput = h('input.file-input', { type: 'file', multiple: true, hidden: true, 'aria-label': 'ファイルを選ぶ' })
   private attachBtn = h('button.attach-file', { type: 'button', title: 'ファイルを選ぶ（画像は貼り付け、ドロップもできます）', 'aria-label': 'ファイルを添付' }, '📎')
   private challenges: ChallengePanel
+  private cites: CitePanel
 
   constructor(o: RoomOptions) {
     this.o = o
@@ -181,6 +183,7 @@ export class Room {
       ...(o.discuss ? { discuss: (c: { id: string; commit: string; title: string }) => o.discuss!(c) } : {}),
       conversationUrl: conv => `?conv=${encodeURIComponent(conv)}`,
     })
+    this.cites = new CitePanel({ api: o.api, home: o.home, cited: () => local.cited(this.o.id), setCited: list => { local.setCited(this.o.id, list); this.renderTray(); this.renderTabs() } })
     this.wf = new WorkflowPanel({ api: o.api, discussion: o.id, messages: () => this.items(), nameOf: p => this.nameOf(p), jump: n => this.showMessage(n), close: () => this.closePanel() })
     this.openedSeen = local.seen(o.id)
     this.input.title = 'Enter で送信 · Shift+Enter で改行'
@@ -413,6 +416,7 @@ export class Room {
     const r = this.whom()
     if (r.kind === 'none') { this.renderAddressees(); this.addressees.querySelector<HTMLElement>('button.to')?.focus(); return }
     const attached = local.attached(this.o.id)
+    const cited = local.cited(this.o.id)
     const files = this.lead ? [] : this.pending
     if (this.lead && this.pending.length) { this.fileNote.textContent = '進行の依頼にはファイルを付けられません。ファイルを外すか、進行の依頼をやめてください。'; return }
     if (this.lead && !text) return
@@ -427,6 +431,7 @@ export class Room {
       ...(this.to.size && !this.lead ? { to: [...this.to] } : {}),
       ...(this.replying ? { re: [this.replying] } : {}),
       ...(attached.length ? { challenges: attached.map(a => `${a.id}@${a.commit}`) } : {}),
+      ...(cited.length ? { cites: cited.map(a => a.id) } : {}),
       ...(files.length ? { files: files.map(f => ({ name: f.name, size: f.size, type: f.type })) } : {}),
     }
     if (files.length) await keepFiles(token, files)
@@ -437,7 +442,9 @@ export class Room {
     this.input.value = ''
     local.setDraft(this.o.id, '')
     local.setAttached(this.o.id, [])
+    local.setCited(this.o.id, [])
     this.renderTray()
+    if (this.panel === 'braindumps') this.cites.refresh()
     this.renderPending()
     this.replying = null
     this.to.clear()
@@ -465,8 +472,8 @@ export class Room {
         if (held.length !== out.files.length) throw Object.assign(new Error('添付ファイルの中身がこのブラウザに残っていません。編集してファイルを選び直してください'), { status: 400, code: 'files-gone' })
         files = await toSendFiles(held)
       }
-      if (out.lead) await this.o.api.facilitation(out.conv, { action: 'start', text: out.text, token: out.token, ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}) })
-      else await this.o.api.post(out.conv, { text: out.text, token: out.token, ...(out.with ? { with: out.with } : {}), ...(out.to ? { to: out.to } : {}), ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(files.length ? { files } : {}) })
+      if (out.lead) await this.o.api.facilitation(out.conv, { action: 'start', text: out.text, token: out.token, ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}) })
+      else await this.o.api.post(out.conv, { text: out.text, token: out.token, ...(out.with ? { with: out.with } : {}), ...(out.to ? { to: out.to } : {}), ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}), ...(files.length ? { files } : {}) })
       local.dropOutgoing(out.token)
       void dropFiles(out.token)
       if (this.cursor) this.cursor = { ...this.cursor, following: true }
@@ -775,6 +782,7 @@ export class Room {
       m.role === 'agent' ? h('div.m-short') : null,
       h('div.m-text', { id: `mt${m.id}` }, ...segments(m.text).map(x => x.kind === 'link' ? h('a', { href: x.href, target: '_blank', rel: 'noopener' }, x.text) : x.text)),
       messageAttachments(m.attachments?.filter((a): a is ChallengeAttachment => a.kind === 'challenge'), a => this.openChallenge(a.id, a.commit)),
+      messageCites(m.attachments?.filter((a): a is BraindumpAttachment => a.kind === 'braindump'), this.o.home),
       messageFiles(m.attachments, (a, d) => this.o.api.attachmentUrl(a, d)),
       h('div.m-cards'),
       h('div.m-foot', null,
@@ -1030,6 +1038,7 @@ export class Room {
     for (const p of run?.presentations ?? []) this.chips.append(h('a.chip.review', { href: p.url, target: '_blank', rel: 'noopener' }, `review: ${p.title} ↗`))
     for (const r of m.role === 'person' ? reached(this.view, m) : []) this.chips.append(h(`span.chip.inv-${r.state}` as 'span', null, `→ ${this.nameOf(r.participant)}: ${r.state}`))
     for (const a of (m.attachments ?? []).filter((x): x is ChallengeAttachment => x.kind === 'challenge')) this.chips.append(h('button.chip.attach-sent', { type: 'button', dataset: { id: a.id, commit: a.commit }, onclick: () => this.openChallenge(a.id, a.commit) }, `課題 ${a.id}「${a.title}」${a.latest && a.latest.commit !== a.commit ? '・最新版あり' : ''}`))
+    for (const a of (m.attachments ?? []).filter((x): x is BraindumpAttachment => x.kind === 'braindump')) this.chips.append(h('a.chip.attach-sent.cite-sent', { href: `${this.o.home}#/catalog`, target: '_blank', rel: 'noopener', dataset: { id: a.id, commit: a.commit } }, `${citeLabel(a)}${citeNote(a)}`))
     if (this.lineOf(m)) this.chips.append(h('button.chip.dl-chip', { type: 'button', 'aria-pressed': String(this.opened.has(m.id)), onclick: () => { if (this.opened.has(m.id)) this.opened.delete(m.id); else this.opened.add(m.id); this.renderLine(this.items()) } },
       this.opened.has(m.id) ? '短い表示に戻す' : '原文を表示'))
     this.chips.append(h('button.chip.record', { type: 'button', title: 'この発言を出どころにして課題を記録します', onclick: () => this.recordFrom(m) }, '課題に記録'))
@@ -1232,6 +1241,12 @@ export class Room {
   // ---- challenges (challenge p1) ------------------------------------------------------------
 
   private restoreAttached(o: local.Outgoing) {
+    if (o.cites?.length) {
+      const cited = local.cited(this.o.id)
+      for (const id of o.cites) if (!cited.some(a => a.id === id)) cited.push({ id, title: id })
+      local.setCited(this.o.id, cited)
+      this.renderTray()
+    }
     if (!o.challenges?.length) return
     const have = local.attached(this.o.id)
     for (const c of o.challenges) { const [id, commit] = c.split('@'); if (id && commit && !have.some(a => a.id === id)) have.push({ id, commit, title: id }) }
@@ -1277,6 +1292,8 @@ export class Room {
       open: a => this.openChallenge(a.id, a.commit),
     })
     if (t) this.trayEl.append(t)
+    const c = citeTray(local.cited(this.o.id), { remove: id => { local.setCited(this.o.id, local.cited(this.o.id).filter(a => a.id !== id)); this.renderTray(); this.renderTabs(); if (this.panel === 'braindumps') this.cites.refresh() } })
+    if (c) this.trayEl.append(c)
   }
   private openChallenge(id: string, at?: string) {
     this.challenges.showDetail(id, at)
@@ -1306,6 +1323,7 @@ export class Room {
     const waiting = pendingActivities(v).length
     const wfs = this.wfRecords.filter(r => !isProgression(r)).length
     const attached = local.attached(this.o.id).length
+    const cited = local.cited(this.o.id).length
     // p18: a conductor at rest is not work; p17: nor is work handed to the person's review.
     const active = work(v).filter(underWay).length
     const led = !!v?.conversation.facilitation || !!v?.activities?.length
@@ -1315,7 +1333,7 @@ export class Room {
       tab('work', '作業', active ? String(active) : ''),
       tab('members', 'メンバー'),
       this.partner() ? tab('talks', '会話') : null,
-      tab('records', '記録'), tab('details', '詳細'), tab('challenges', '課題', attached ? `📎${attached}` : ''),
+      tab('records', '記録'), tab('details', '詳細'), tab('challenges', '課題', attached ? `📎${attached}` : ''), tab('braindumps', 'ブレインダンプ', cited ? `📎${cited}` : ''),
       ...(this.wfRecords.length ? [tab('workflow', 'ワークフロー', wfs ? String(wfs) : '')] : [])].filter((x): x is HTMLButtonElement => !!x))
   }
 
@@ -1323,6 +1341,7 @@ export class Room {
     // The challenge panel holds the person's search and drafts: it stays on
     // the page while shown, never redrawn by the poll.
     if (this.panel === 'challenges' && this.challenges.el.parentNode === this.aside) return
+    if (this.panel === 'braindumps' && this.cites.el.parentNode === this.aside) return
     // The details panel holds the person's unsaved input: polling redraws it
     // only when what it shows changed.
     const key = this.panel === 'details' ? JSON.stringify([this.view?.conversation, this.view?.meta.length, this.view?.overviews.length, this.metaSaid]) : ''
@@ -1335,6 +1354,7 @@ export class Room {
     this.aside.append(h('button.close', { type: 'button', 'aria-label': 'パネルを閉じる', onclick: () => this.closePanel() }, '✕'))
     if (this.panel === 'workflow') { this.aside.append(this.wfRecords.length && this.wf.shown === null ? this.workflowIndex() : this.wf.el); return }
     if (this.panel === 'challenges') { this.aside.append(this.challenges.el); this.challenges.refresh(); return }
+    if (this.panel === 'braindumps') { this.aside.append(this.cites.el); this.cites.refresh(); return }
     const p = this.panel
     this.aside.append(p === 'progress' ? this.progress() : p === 'requests' ? this.requestList() : p === 'work' ? this.workList() : p === 'members' ? this.memberList() : p === 'talks' ? this.talkList() : p === 'records' ? this.records() : this.details())
   }

@@ -66,6 +66,13 @@ export interface Attached { id: string; commit: string; title: string }
 export const attached = (conv: string): Attached[] => read<Attached[]>(`attach.${conv}`, [])
 export const setAttached = (conv: string, list: Attached[]) => write(`attach.${conv}`, list.length ? list : null)
 
+// The braindumps of the catalog the composer cites (agdev user_catalog p4),
+// per conversation, until the message is sent. No commit: a citation is
+// pinned by WFE to the catalog's head when the message is accepted.
+export interface Cited { id: string; title: string }
+export const cited = (conv: string): Cited[] => read<Cited[]>(`cite.${conv}`, [])
+export const setCited = (conv: string, list: Cited[]) => write(`cite.${conv}`, list.length ? list : null)
+
 // A challenge being written: the editor's fields, the revision it was based
 // on and the request identity, kept until WFE has published it — a failed
 // or conflicting save is retried or redone from here, never lost.
@@ -102,6 +109,7 @@ export interface Outgoing {
   lead?: boolean // the brief that asks ponderer to lead (a facilitation start)
   create?: { title: string; members: string[]; facilitate: boolean; check: boolean } // a room made with its first message, its title taken from the words when sent
   challenges?: string[] // attached challenges, each <id>@<commit> (challenge p1)
+  cites?: string[] // cited braindumps of the catalog, each its path (agdev user_catalog p4)
   files?: { name: string; size: number; type: string }[] // the files it carries; their bytes wait in filestore.ts under the token (workflow_editor p19)
   at: string
   state: 'sending' | 'failed'

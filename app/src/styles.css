@@ -715,3 +715,20 @@ button:disabled { cursor: default; opacity: 0.45; }
 .mf-line { display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; font-size: 0.85rem; }
 .mf-size { color: var(--dim); }
 .mf-problem { color: var(--bad); font-size: 0.8rem; }
+
+/* braindumps of the catalog cited with a message (agdev user_catalog p4) */
+.cite-chip, .attach-sent.cite-sent { border-color: #7fb0d8; background: rgba(20, 50, 80, 0.4); color: #cfe6fa; text-decoration: none; }
+.cite-chip .attach-open { padding: 0.2rem 0.5rem; }
+.cite-chip .x { color: #7fb0d8; }
+.cite-panel h2 { margin: 0 0 0.4rem; font-size: 1rem; }
+.cite-help { font-size: 0.8rem; color: var(--dim); margin: 0.3rem 0; }
+.cite-tools { display: flex; gap: 0.6rem; align-items: center; margin: 0.4rem 0; font-size: 0.85rem; }
+.cite-filter { flex: 1; min-width: 0; }
+.cite-item { border: 1px solid rgba(127, 176, 216, 0.45); border-radius: 8px; padding: 0.5rem 0.6rem; margin: 0.5rem 0; }
+.cite-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.cite-head code { font-size: 0.75rem; color: var(--dim); }
+.cite-excerpt { font-size: 0.8rem; margin: 0.3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
+.cite-toggle { min-height: 2rem; }
+.cite-toggle[aria-pressed="true"] { border-color: #7fb0d8; color: #cfe6fa; }
+.cite-head strong { font-size: 0.9rem; line-height: 1.3; }
+.cite-item { font-family: inherit; }

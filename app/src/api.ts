@@ -67,7 +67,13 @@ export interface ChallengeAttachment { kind: 'challenge'; id: string; commit: st
 // A file the message carried (workflow_editor p19): WFE says how to show it
 // (`preview`) and where to read it (`api`, relative to the WFE base).
 export interface FileAttachment { kind: 'file'; id: string; bundle: string; conversation: string; message: number; ordinal: number; name: string; mime: string | null; bytes: number; sha256: string; ref: string; preview: 'image' | 'text' | null; api: string; url?: string }
-export type MessageAttachment = ChallengeAttachment | FileAttachment
+// A braindump of the catalog the message cited (WFE docs/mycatalog.md
+// *Citing a braindump*): the catalog commit it was cited at, and whether its
+// text changed since (`changed`: its last change) or it was removed.
+export interface BraindumpAttachment { kind: 'braindump'; id: string; commit: string; title: string; sha256: string; changed: { commit: string; at: string; author: string } | null; removed: boolean }
+export type MessageAttachment = ChallengeAttachment | BraindumpAttachment | FileAttachment
+// A braindump as WFE's catalog lists it (api/catalog).
+export interface CatalogBraindump { id: string; title: string; excerpt: string }
 // What WFE says about accepting files now and its limits (absent on an older WFE).
 export interface AttachmentFiles { available: boolean; problem: string | null; files: number; fileBytes: number; totalBytes: number; requestBytes: number; nameLength: number }
 export interface SendFile { name: string; base64: string; mime?: string }
@@ -303,7 +309,7 @@ export interface DialogueRead { discussion: string; language: string; available:
 export interface RoomChange { ok: boolean; already?: boolean; conversation: { id: string; state: 'open' | 'closed' }; withdrawn?: number[]; status?: ConversationStatus }
 export interface Posted { sent: boolean; duplicate: boolean; reopened: boolean; created: boolean; message: Message; requests: Request[] }
 // What the person's message says about whom it is for (WFE *Routing*).
-export interface PostBody { text: string; token: string; with?: string; title?: string; to?: string[]; runs?: string[]; re?: number[]; challenges?: string[]; files?: SendFile[] }
+export interface PostBody { text: string; token: string; with?: string; title?: string; to?: string[]; runs?: string[]; re?: number[]; challenges?: string[]; cites?: string[]; files?: SendFile[] }
 
 export interface Api {
   // Every conversation, with the participants WFE lists (no transcript is read).
@@ -312,7 +318,7 @@ export interface Api {
   create(body: { id: string; title: string; members: string[]; facilitate?: boolean; category?: Category; defaultTo?: string | null }): Promise<ConversationView>
   post(id: string, body: PostBody): Promise<Posted>
   // Facilitation: start with a brief (the person's words to the conductor), or end.
-  facilitation(id: string, body: { action: 'start'; text: string; token: string; re?: number[]; challenges?: string[] } | { action: 'end'; note?: string }): Promise<void>
+  facilitation(id: string, body: { action: 'start'; text: string; token: string; re?: number[]; challenges?: string[]; cites?: string[] } | { action: 'end'; note?: string }): Promise<void>
   setDefault(id: string, participant: string | null, note?: string): Promise<void>
   member(id: string, body: { participant: string; action: 'join' | 'leave'; note?: string }): Promise<void>
   setMeta(id: string, body: { category?: Category; displayTitle?: string | null; note: string }): Promise<void>
@@ -335,6 +341,8 @@ export interface Api {
   // Challenges (challenge p1): reads start nothing; writes go to WFE's
   // journal and answer with their publication.
   challenges(q?: { text?: string; project?: string; state?: string; limit?: number }): Promise<ChallengeListing>
+  // The catalog's braindumps, to cite (agdev user_catalog p4); null where WFE has no catalog.
+  braindumps(): Promise<CatalogBraindump[] | null>
   challenge(id: string, at?: string): Promise<ChallengeRead | null>
   challengeHistory(id: string, trial?: string): Promise<ChallengeRevision[]>
   createChallenge(body: ChallengeFields & { request: string; title: string; body: string }): Promise<ChallengeWrite>
@@ -390,7 +398,7 @@ export class HttpApi implements Api {
   }
   create(body: { id: string; title: string; members: string[]; facilitate?: boolean; category?: Category; defaultTo?: string | null }): Promise<ConversationView> { return this.write('api/conversations', body) }
   post(id: string, body: PostBody): Promise<Posted> { return this.write(this.conv(id, '/messages'), body) }
-  async facilitation(id: string, body: { action: 'start'; text: string; token: string; re?: number[]; challenges?: string[] } | { action: 'end'; note?: string }): Promise<void> { await this.write(this.conv(id, '/facilitation'), body) }
+  async facilitation(id: string, body: { action: 'start'; text: string; token: string; re?: number[]; challenges?: string[]; cites?: string[] } | { action: 'end'; note?: string }): Promise<void> { await this.write(this.conv(id, '/facilitation'), body) }
   async setDefault(id: string, participant: string | null, note?: string): Promise<void> { await this.write(this.conv(id, '/default'), { participant, ...(note ? { note } : {}) }) }
   async member(id: string, body: { participant: string; action: 'join' | 'leave'; note?: string }): Promise<void> { await this.write(this.conv(id, '/members'), body) }
   // Corrects how the conversation is listed; WFE records who and why, and sends nothing.
@@ -422,6 +430,11 @@ export class HttpApi implements Api {
   async challenges(q: { text?: string; project?: string; state?: string; limit?: number } = {}): Promise<ChallengeListing> {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
     return this.read(`api/challenges${p.size ? `?${p}` : ''}`, 'challenge route')
+  }
+  async braindumps(): Promise<CatalogBraindump[] | null> {
+    const r = await this.call<{ configured?: boolean; braindumps?: CatalogBraindump[] }>('api/catalog')
+    if (r.status === 404 || !r.body?.configured) return null
+    return (r.body.braindumps ?? []).map(b => ({ id: b.id, title: b.title, excerpt: b.excerpt }))
   }
   async challenge(id: string, at?: string): Promise<ChallengeRead | null> {
     const r = await this.call<ChallengeRead>(`api/challenges/${encodeURIComponent(id)}${at ? `?at=${encodeURIComponent(at)}` : ''}`)

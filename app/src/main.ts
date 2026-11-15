@@ -9,6 +9,10 @@
 //   ./?discussion=<id>      an older link: the same conversation (?conv=<id>)
 //   ./?list=check&state=open&n=40
 //                           the lobby with its conversation list in that place
+//   ./?cite=<path>[&cite=…][&attach=<challenge id>…]
+//                           a new conversation, led by ponderer, with those braindumps
+//                           of the catalog cited and those challenges attached in its
+//                           composer (agdev user_catalog p4: WFE's Catalog page links here)
 //   ./?challenges           every project's challenges (challenge p1)
 //   ./?challenge=<id>[&trial=<name>][&at=<commit>]
 //                           one challenge (or one of its trials), at its latest
@@ -161,8 +165,27 @@ class ChallengePage {
 
 const ID = /^[a-z0-9][a-z0-9-]{0,47}$/
 
+// A new conversation with braindumps of the catalog cited or challenges
+// attached (agdev user_catalog p4): its composer holds them, the person
+// writes the words. The address becomes the new room's, so a reload does not
+// start another.
+async function startWith(cites: string[], attach: string[]) {
+  const id = newConversationId()
+  const known = cites.length ? await api.braindumps().catch(() => null) : null
+  local.setCited(id, [...new Set(cites)].filter(c => /^[a-z0-9][a-z0-9_.-]*(\/[a-z0-9][a-z0-9_.-]*)*$/.test(c)).map(c => ({ id: c, title: known?.find(b => b.id === c)?.title ?? c })))
+  const held: local.Attached[] = []
+  for (const c of [...new Set(attach)]) {
+    if (!/^(?!operations$)[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(c)) continue
+    const r = await api.challenge(c).catch(() => null)
+    if (r?.latest) held.push({ id: c, commit: r.latest.commit, title: r.latest.title })
+  }
+  if (held.length) local.setAttached(id, held)
+  navigate({ conv: id }, true)
+}
+
 async function show() {
   const q = new URLSearchParams(location.search)
+  if (q.has('cite') || q.has('attach')) { await startWith(q.getAll('cite'), q.getAll('attach')); return }
   if (q.has('challenges') || q.get('challenge')) {
     clearTimeout(lobbyTimer)
     room?.destroy()
