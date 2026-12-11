@@ -143,7 +143,9 @@ export interface ConversationStatus {
   owed: number
   awaiting: { message: number; question: string | null; from: string; receiver: { kind: 'person' | 'run'; id: string; agent: string | null }; you: boolean }[]
   failed: { invitation: number; participant: string; error: string | null }[]
-  held: { run: string; situation: string }[]
+  held: { run: string; situation: string; recovery?: string | null }[] // recovery: the recovery run on it now (agdev fixes/run-status-gaps)
+  // runs whose saved work has not reached its branch (agdev fixes/run-status-gaps)
+  undelivered?: { run: string; problem: string }[]
   // continuations held for an explicit resume (closed, or no longer facilitated)
   continuations: { requests: number[]; awaitedBy: string | null; why: string }[]
 }
@@ -311,6 +313,35 @@ export interface Posted { sent: boolean; duplicate: boolean; reopened: boolean; 
 // What the person's message says about whom it is for (WFE *Routing*).
 export interface PostBody { text: string; token: string; with?: string; title?: string; to?: string[]; runs?: string[]; re?: number[]; challenges?: string[]; cites?: string[]; files?: SendFile[] }
 
+// ---- manifests (WFE docs/manifests.md, big_long_task p3, p4) ----------------------------
+// Each manifest is its own agreement with its own id; a conversation may hold
+// several. The draft (revision), an agent's proposals made on an older draft,
+// and the accepted versions (catalog commits, never changed).
+export interface ManifestProposal { id: string; base: number; baseText: string | null; text: string; by: string; note: string; at: string; run?: string; state: 'pending' | 'applied' | 'dismissed'; resolved?: { at: string; by: string; revision?: number } }
+// situation_aware_workflow p1 (WFE docs/manifests.md *Review policy*): the review agreed for the ordinary cycle.
+export interface PolicyPoint { id: string; kind: 'milestone' | 'reserved'; clause: string; needs: string }
+export interface ReviewPolicy { ordinaryCycle: 'delegated' | 'required'; clause: string; points: PolicyPoint[]; basis?: 'accepted' | 'bound'; by?: string; at?: string; note?: string }
+export interface ManifestVersion { version: number; sha256: string; bytes: number; at: string; by: string; revision: number; api: string; raw: string | null; page: string | null; ref: string; catalog: { commit: string; path: string }; web: string | null; legacy?: string; reviewPolicy?: ReviewPolicy }
+export interface ManifestEdit { revision: number; at: string; by: string; sha256: string; note?: string; proposal?: string; clause?: string }
+export interface ManifestWish { conversation?: string; message?: number | null; text?: string | null; braindump?: string; commit?: string }
+export interface ManifestSummary {
+  id: string; title: string; state: 'drafting' | 'accepted'; rooms: string[]; wish: ManifestWish | null
+  draft: { revision: number; at: string; by: string; sha256: string; accepted: boolean }
+  pendingProposals: number
+  accepted: { version: number; ref: string; sha256: string; at: string; by: string; commit: string; page: string | null } | null
+  page: string | null
+}
+export interface Manifest extends Omit<ManifestSummary, 'draft'> {
+  opened: { at: string; by: string; run?: string }
+  draft: { revision: number; text: string; at: string; by: string; sha256: string; accepted: boolean }
+  edits: ManifestEdit[]; proposals: ManifestProposal[]; versions: ManifestVersion[]
+  closed: { at: string; by: string; version: number } | null
+  policy?: { policy: ReviewPolicy; sha256: string; by: string; at: string; revision: number } | null
+}
+// What an address names: a manifest (and version), or a room with several (a link from before p4).
+export type ManifestTarget = { manifest: string; version?: number } | { conversation: string; manifests: string[] }
+export interface ManifestSave { text: string; base: number; note?: string; clause?: string; resolves?: string }
+
 export interface Api {
   // Every conversation, with the participants WFE lists (no transcript is read).
   list(q?: ListQuery): Promise<Listing>
@@ -354,7 +385,39 @@ export interface Api {
   fileUrl(id: string, name: string, at?: string, download?: boolean): string
   // The person's Start review (p17): WFE records it and starts every page.
   startReview(review: Review, by: string): Promise<void>
+  // Manifests (big_long_task p4): each by its id. null when there is none (or WFE has no
+  // manifest route). Writes answer with WFE's record. Nothing here starts a run.
+  manifests(conversation?: string): Promise<ManifestSummary[]>
+  resolveManifest(name: string, version?: number): Promise<ManifestTarget | null>
+  manifest(id: string): Promise<Manifest | null>
+  newManifest(body: { title: string; conversation?: string; text?: string }): Promise<Manifest>
+  linkManifest(id: string, conversation: string): Promise<Manifest>
+  renameManifest(id: string, title: string): Promise<Manifest>
+  saveManifest(id: string, body: ManifestSave): Promise<Manifest>
+  dismissProposal(id: string, proposal: string): Promise<Manifest>
+  acceptManifest(id: string, base: number, sha256: string, policySha256?: string): Promise<{ version: ManifestVersion; manifest: Manifest }>
+  manifestVersion(id: string, version: number): Promise<{ text: string; sha256: string; version: number; at: string; by: string; catalog: { commit: string; path: string } } | null>
+  manifestRawUrl(id: string, version: number): string
+  // What waits for the person across projects (WFE docs/person-requests.md, situation_aware_workflow p2).
+  personRequests(maxAge?: number): Promise<PersonRequests>
+  // A run question's answer by the run's own route; `ifOpen` refuses when an answer was recorded meanwhile.
+  answerRunQuestion(api: string, body: { question: string; text: string; by: string; receipt: string }): Promise<{ duplicate: boolean }>
 }
+
+// ---- the person's pending requests (WFE GET api/person/requests) ----------------------
+export type RequestKind = 'review' | 'question' | 'decision'
+export interface RequestRun { workspace: string; project: string; workflow: string; run: string; uid: string; seq: number; url: string | null }
+export interface RequestTask { id: string; cycle: number | null; url: string | null; state?: string; via?: string }
+export interface PersonRequest {
+  id: string; kind: RequestKind; source: 'wfe-review' | 'wfe-question' | 'conversation' | 'signaller'
+  text: string; addressee: string; addresseeGiven?: string; from: string | null; since: string | null
+  project: string | null; run: RequestRun | null; task: RequestTask | null
+  work: { node: string | null; name: string | null; waits: string; reserved?: { id: string; point?: string; clause?: string; needs?: string; kind?: string }; disposition?: { outcome?: string; reason?: string }; cycle?: unknown }
+  state?: string
+  action: { kind: 'review-page' | 'answer' | 'task-page'; url: string | null; api?: string; question?: string; choices?: { value: string; label: string }[]; room?: { conversation: string; message: number; open: boolean }; actions?: string[] }
+}
+export interface RequestSource { state: 'ok' | 'failed' | 'unavailable'; at: string | null; ageSeconds: number | null; error: string | null; items: number }
+export interface PersonRequests { person: string | null; at: string; complete: boolean; items: PersonRequest[]; sources: Record<string, RequestSource>; excluded: { id: string; reason: string }[] }
 
 export class HttpApi implements Api {
   readonly base: string
@@ -384,6 +447,39 @@ export class HttpApi implements Api {
     return r.body
   }
   private conv(id: string, rest = '') { return `api/conversations/${encodeURIComponent(id)}${rest}` }
+  private mf(id: string, rest = '') { return `api/manifests/${encodeURIComponent(id)}${rest}` }
+  async manifests(conversation?: string): Promise<ManifestSummary[]> {
+    const r = await this.call<{ manifests: ManifestSummary[] }>(conversation ? this.conv(conversation, '/manifests') : 'api/manifests')
+    return r.status === 404 ? [] : r.body?.manifests ?? []
+  }
+  async resolveManifest(name: string, version?: number): Promise<ManifestTarget | null> {
+    const r = await this.call<ManifestTarget>(`api/manifests/resolve?name=${encodeURIComponent(name)}${version ? `&v=${version}` : ''}`)
+    return r.status === 404 ? null : r.body
+  }
+  async manifest(id: string): Promise<Manifest | null> {
+    const r = await this.call<{ manifest: Manifest | null }>(this.mf(id))
+    return r.status === 404 ? null : r.body?.manifest ?? null
+  }
+  async newManifest(body: { title: string; conversation?: string; text?: string }): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>('api/manifests', body)).manifest }
+  async linkManifest(id: string, conversation: string): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/link'), { conversation })).manifest }
+  async renameManifest(id: string, title: string): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/title'), { title })).manifest }
+  async saveManifest(id: string, body: ManifestSave): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/draft'), body)).manifest }
+  async dismissProposal(id: string, proposal: string): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/dismiss'), { proposal })).manifest }
+  async acceptManifest(id: string, base: number, sha256: string, policySha256?: string) { return await this.write<{ version: ManifestVersion; manifest: Manifest }>(this.mf(id, '/accept'), { base, sha256, ...(policySha256 ? { policySha256 } : {}) }) }
+  async manifestVersion(id: string, version: number) {
+    const r = await this.call<{ text: string; sha256: string; version: number; at: string; by: string; catalog: { commit: string; path: string } }>(this.mf(id, `/versions/${version}?format=json`))
+    return r.status === 404 ? null : r.body
+  }
+  async personRequests(maxAge = 10): Promise<PersonRequests> {
+    const r = await this.call<PersonRequests>(`api/person/requests?maxAge=${maxAge}`, {}, 30_000)
+    if (r.status === 404 || !r.body) throw new ApiError('WFE has no api/person/requests (an older release)', 404, null, false)
+    return r.body
+  }
+  async answerRunQuestion(api: string, body: { question: string; text: string; by: string; receipt: string }): Promise<{ duplicate: boolean }> {
+    const r = await this.write<{ duplicate?: boolean }>(api, { op: 'question.answer', question: body.question, text: body.text, from: body.by, by: body.by, receipt: body.receipt, ifOpen: true })
+    return { duplicate: !!r.duplicate }
+  }
+  manifestRawUrl(id: string, version: number): string { return new URL(this.mf(id, `/versions/${version}`), this.base).href }
   async startReview(review: Review, by: string): Promise<void> { await this.write(`${review.api}/start`, { by, receipt: `hangout:${review.runKey}:${review.id}:start:${Date.now()}` }) }
 
   async list(q: ListQuery = {}): Promise<Listing> {
@@ -432,9 +528,12 @@ export class HttpApi implements Api {
     return this.read(`api/challenges${p.size ? `?${p}` : ''}`, 'challenge route')
   }
   async braindumps(): Promise<CatalogBraindump[] | null> {
-    const r = await this.call<{ configured?: boolean; braindumps?: CatalogBraindump[] }>('api/catalog')
+    const r = await this.call<{ configured?: boolean; braindumps?: CatalogBraindump[]; cluster?: { braindumps?: CatalogBraindump[] } | null }>('api/catalog')
     if (r.status === 404 || !r.body?.configured) return null
-    return (r.body.braindumps ?? []).map(b => ({ id: b.id, title: b.title, excerpt: b.excerpt }))
+    // agdev cluster_building p1: on a child installation the braindumps are the cluster's (the parent's
+    // catalog), cited as cluster:<path>.
+    return [...(r.body.braindumps ?? []).map(b => ({ id: b.id, title: b.title, excerpt: b.excerpt })),
+      ...(r.body.cluster?.braindumps ?? []).map(b => ({ id: `cluster:${b.id}`, title: `${b.title}（クラスタ）`, excerpt: b.excerpt }))]
   }
   async challenge(id: string, at?: string): Promise<ChallengeRead | null> {
     const r = await this.call<ChallengeRead>(`api/challenges/${encodeURIComponent(id)}${at ? `?at=${encodeURIComponent(at)}` : ''}`)

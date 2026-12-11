@@ -54,9 +54,9 @@ test('whom the person\'s message reached is WFE\'s record; the archive is said a
   assert.match(archiveWords(view({ archive: { state: 'current', live: h, published: { commit: 'abcdef1234', horizon: h, at: null, url: null }, error: null, tries: 0, attempted: null, repository: null, path: 'conversations/d1' } })).text, /through #5 \(abcdef1\)/)
   assert.equal(archiveWords(view({ archive: { state: 'failed', live: h, published: null, error: 'push failed', tries: 2, attempted: null, repository: null, path: 'conversations/d1' } })).tone, 'bad')
   // argue p4 ex1: a record verified in another repository is never said to be current.
-  const u = archiveWords(view({ archive: { state: 'unverified', live: h, published: { commit: 'abcdef1234', horizon: h, at: null, url: null, destination: 'http://g/developer/pj-argue' }, error: null, tries: 0, attempted: null, repository: 'http://g/developer/pj-ponderer', path: 'conversations/d1' } }))
+  const u = archiveWords(view({ archive: { state: 'unverified', live: h, published: { commit: 'abcdef1234', horizon: h, at: null, url: null, destination: 'http://g/developer/pj-example' }, error: null, tries: 0, attempted: null, repository: 'http://g/developer/pj-ponderer', path: 'conversations/d1' } }))
   assert.equal(u.tone, 'busy')
-  assert.match(u.text, /in http:\/\/g\/developer\/pj-argue; not yet checked/)
+  assert.match(u.text, /in http:\/\/g\/developer\/pj-example; not yet checked/)
 })
 
 // argue p4: the conductor's progress is read from WFE's activities.

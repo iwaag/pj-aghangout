@@ -1,11 +1,10 @@
 // Files on a message (workflow_editor p19; WFE docs/message-files.md): what
 // the composer holds before sending, how a file is checked against WFE's
-// published limits, how WFE's refusals read, and how a sent file is shown.
+// published limits and how WFE's refusals read (the trays and sent files: features/room/Attachments.tsx).
 // WFE stores and associates; this client reads the limits it publishes and
 // uses the routes it gives.
 
 import type { ApiError, AttachmentFiles, FileAttachment, MessageAttachment, SendFile } from './api.ts'
-import { h } from './dom.ts'
 
 export function sizeWords(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -69,42 +68,6 @@ export function sendError(e: ApiError): string {
 }
 const limitWords = (l: string) => ({ files: '個数', fileBytes: '1 ファイルの大きさ', totalBytes: '合計の大きさ', requestBytes: '送信全体の大きさ' } as Record<string, string>)[l] ?? l
 
-// ---- the composer's pending files ---------------------------------------------------------
-
-export function pendingTray(files: File[], remove: (i: number) => void): HTMLElement | null {
-  if (!files.length) return null
-  return h('ul.pending-files', { 'aria-label': '送信前のファイル' }, ...files.map((f, i) => {
-    const image = /^image\/(png|jpeg|gif|webp)$/.test(f.type)
-    return h('li.pending-file', { dataset: { name: f.name } },
-      image ? h('img.pf-thumb', { src: URL.createObjectURL(f), alt: '', onload: (e: Event) => URL.revokeObjectURL((e.target as HTMLImageElement).src) }) : h('span.pf-icon', { 'aria-hidden': 'true' }, '📄'),
-      h('span.pf-name', { title: f.name }, f.name), h('span.pf-size', null, sizeWords(f.size)),
-      h('button.x', { type: 'button', 'aria-label': `${f.name} を外す`, onclick: () => remove(i) }, '✕'))
-  }))
-}
-
 // ---- the files a sent message carries -----------------------------------------------------
 
 export const filesOf = (list: MessageAttachment[] | undefined): FileAttachment[] => (list ?? []).filter((a): a is FileAttachment => a.kind === 'file')
-
-// Each message shows its own files: an image WFE says may be previewed inline,
-// anything else as a name with its size and an original download. The URLs
-// are WFE's (`api`), never built from the name.
-export function messageFiles(list: MessageAttachment[] | undefined, url: (a: FileAttachment, download: boolean) => string): HTMLElement | null {
-  const files = filesOf(list)
-  if (!files.length) return null
-  const box = h('ul.m-files', { 'aria-label': '添付ファイル' })
-  for (const a of files) {
-    const item = h('li.m-file', { dataset: { id: a.id, name: a.name } })
-    const note = h('span.mf-problem', { role: 'status' })
-    if (a.preview === 'image') {
-      item.append(h('a.mf-image', { href: url(a, false), target: '_blank', rel: 'noopener', title: a.name },
-        h('img', { src: url(a, false), alt: a.name, loading: 'lazy', onerror: () => { note.textContent = '画像を読み込めませんでした（保存先に無い、または内容が記録と違う可能性があります）' } })))
-    }
-    item.append(h('span.mf-line', null,
-      h('span.mf-name', null, a.name), h('span.mf-size', null, sizeWords(a.bytes)),
-      h('a.mf-download', { href: url(a, true), download: a.name, title: '元のファイルをダウンロード' }, 'ダウンロード')), note)
-    box.append(item)
-  }
-  return box
-}
-

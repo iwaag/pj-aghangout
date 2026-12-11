@@ -100,7 +100,13 @@ export function statusWords(s: ConversationStatus, nameOf: (workspace: string) =
   if (s.room === 'open' && s.working) out.push({ text: `作業中 ${s.working}件`, tone: 'busy' })
   if (s.room === 'closed' && work > 0) out.push({ text: `未完了の作業 ${work}件`, tone: 'owed' })
   if (s.failed.length) out.push({ text: `失敗 ${s.failed.length}件`, tone: 'bad' })
-  if (s.held.length) out.push({ text: `停止中の作業 ${s.held.length}件`, tone: 'bad' })
+  // agdev fixes/run-status-gaps: a held run a recovery is on is being looked
+  // after (busy), not stopped with nobody on it; saved work that has not
+  // reached its branch is a problem even in a closed room.
+  const recovering = s.held.filter(h => h.recovery).length
+  if (recovering) out.push({ text: `復旧中の作業 ${recovering}件`, tone: 'busy' })
+  if (s.held.length - recovering) out.push({ text: `停止中の作業 ${s.held.length - recovering}件`, tone: 'bad' })
+  if (s.undelivered?.length) out.push({ text: `未反映の作業 ${s.undelivered.length}件`, tone: 'bad' })
   if (s.continuations?.length) out.push({ text: `保留中の続き ${s.continuations.length}件`, tone: 'owed' })
   // fix p2: an open room with nothing recorded as under way, awaited, failed,
   // stopped or held rests; 待機中 is said only then (never beside such a word).
@@ -140,7 +146,10 @@ export function needs(s: ConversationStatus, nameOf: (workspace: string) => stri
   const work = s.owed - s.awaiting.length
   if (work > 0) out.push(s.room === 'open' ? { text: `作業中 ${s.working}件（詳しくは「進行」）`, tone: 'busy', message: null, you: false } : { text: `会話は終了していますが、記録上の未完了の作業が${work}件あります（詳しくは「進行」）`, tone: 'owed', message: null, you: false })
   for (const f of s.failed) out.push({ text: `${nameOf(f.participant)}に届けられませんでした：${f.error ?? '理由不明'}`, tone: 'bad', message: null, you: false })
-  for (const r of s.held) out.push({ text: `${r.run} が止まっています（${r.situation}）`, tone: 'bad', message: null, you: false })
+  for (const r of s.held) out.push(r.recovery
+    ? { text: `${r.run} は中断し、復旧担当（${r.recovery}）が対応中です`, tone: 'busy', message: null, you: false }
+    : { text: `${r.run} が止まっています（${r.situation}）`, tone: 'bad', message: null, you: false })
+  for (const u of s.undelivered ?? []) out.push({ text: `${u.run} の成果がまだ main に入っていません：${u.problem}`, tone: 'bad', message: null, you: false })
   for (const c of s.continuations ?? []) out.push({ text: `保留中：${c.awaitedBy ? nameOf(c.awaitedBy.split('/')[0]!) : '進行役'}が待っていた結果が届いています（${c.why}）。「再開」で引き継げます`, tone: 'owed', message: null, you: false })
   return out
 }

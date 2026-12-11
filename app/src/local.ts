@@ -34,13 +34,11 @@ export const prefs = (): Prefs => ({ ...DEFAULT_PREFS, ...read<Partial<Prefs>>('
 export const setPrefs = (p: Partial<Prefs>) => write('prefs', { ...prefs(), ...p })
 export const charsPerSecond = (s: TextSpeed) => s === 'instant' ? 0 : s === 'fast' ? 90 : 40
 
-// ---- which look (the version chooser) ---------------------------------------------
+// ---- a retired choice ------------------------------------------------------------
 
-// 'old' is the original look, 'tsukuroi' the Tsukuroi one (src/ui.ts). Null:
-// not chosen yet, so the first page asks.
-export type UiVersion = 'old' | 'tsukuroi'
-export const ui = (): UiVersion | null => { const v = read<string | null>('ui', null); return v === 'old' || v === 'tsukuroi' ? v : null }
-export const setUi = (v: UiVersion) => write('ui', v)
+// Browsers that once chose a look hold `aghangout.ui`; there is one look now,
+// so the value is dropped, never read.
+export const forgetLook = () => write('ui', null)
 
 // ---- where the person was --------------------------------------------------------
 
@@ -125,3 +123,28 @@ export function putOutgoing(o: Outgoing) {
 export function dropOutgoing(token: string) {
   write('outbox', read<Outgoing[]>('outbox', []).filter(x => x.token !== token))
 }
+
+// ---- the composer's addressing (refactor_aghangout p1) ----------------------------------------
+
+// Whom the words are for and the message they reply to, per conversation, until sent:
+// kept with the draft so a reload or a trip to another page keeps the reply target.
+export interface Addressing { re: number | null; to: string[]; lead?: boolean }
+export const addressing = (conv: string): Addressing => read<Addressing>(`addressing.${conv}`, { re: null, to: [] })
+export const setAddressing = (conv: string, a: Addressing) => write(`addressing.${conv}`, a.re || a.to.length || a.lead ? a : null)
+
+// ---- a room not created yet (refactor_aghangout p2) ------------------------------------------
+
+// Who joins a new room, whether ponderer leads it and whether it is a check, per conversation id,
+// until its first words create it (then the outbox message carries them until WFE has the room).
+export interface Setup { members: string[]; facilitate: boolean; check: boolean }
+export const setup = (conv: string): Setup | null => read<Setup | null>(`setup.${conv}`, null)
+export const setSetup = (conv: string, s: Setup | null) => write(`setup.${conv}`, s)
+
+// ---- a manifest being edited (refactor_aghangout p3) -----------------------------------------
+
+// The person's text of one manifest not saved yet, with the draft revision it was made on (and that
+// revision's text, for merging onto a newer draft), until WFE has it. Kept per manifest id, so two
+// documents opened in turn each keep their own text and revision.
+export interface ManifestEdit { text: string; base: number; baseText: string; at: string }
+export const manifestEdit = (id: string): ManifestEdit | null => read<ManifestEdit | null>(`manifest.${id}`, null)
+export const setManifestEdit = (id: string, e: ManifestEdit | null) => write(`manifest.${id}`, e)

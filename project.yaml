@@ -14,3 +14,5 @@ areas:
   scripts: {description: "deploy.sh: build a committed revision and make it the release served at /hangout/"}
 # Project guides (workflow_editor p13): every workflow inherits them.
 guides: [agent/guide.md]
+record:
+  repository: documents

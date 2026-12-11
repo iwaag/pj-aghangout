@@ -46,7 +46,7 @@ test('characters: mapped participants take the exported character; any other tar
   assert.ok(forge.style.length > 0)
   // ponderer carries portrait, lore and style since characters 0631d47
   const ponderer = characterOf({ workspace: 'ponderer' })
-  assert.deepEqual([ponderer.name, ponderer.face, ponderer.accent], ['Ponderer', 'cast/characters/ponderer/face.jpg', '#c9b6ff'])
+  assert.deepEqual([ponderer.name, ponderer.face, ponderer.accent], ['Ponderer', 'cast/characters/ponderer/face.jpg', '#a58bff'])
   assert.ok(ponderer.lore.length > 0 && ponderer.style.length > 0)
   // the retired facilitator is not mapped: plain
   assert.equal(characterOf({ workspace: 'argue' }).character, null)

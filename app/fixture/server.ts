@@ -61,6 +61,7 @@ import { fileURLToPath } from 'node:url'
 import { fixtureControl, workflowRecords, workflowRoute } from './workflows.ts'
 import * as msgfiles from './files.ts'
 import { attachmentViews, challengeControl, challengeRoute, pinAttachments } from './challenges.ts'
+import { manifestControl, manifestRoute } from './manifests.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const DIST = join(here, '..', 'dist')
@@ -71,7 +72,8 @@ const DIALOGUE_DELAY = Number(process.env.FIXTURE_DIALOGUE_MS ?? 1500)
 type Kind = 'message' | 'reply' | 'question' | 'progress' | 'result' | 'synthesis' | 'announce'
 type Pinned = ReturnType<typeof pinAttachments>
 type Mode = 'direct' | 'group' | 'facilitated'
-interface Msg { id: number; role: 'person' | 'agent'; author: string; participant: string | null; text: string; at: string; via: string | null; re: number[]; kind: Kind; run: string | null; runUrl: string | null; attempt: string | null; question: string | null; invitation: number | null; addressed: string[]; requests?: number[]; attachments?: Pinned }
+interface Cite { kind: 'braindump'; id: string; commit: string; title: string; sha256: string; changed: null; removed: boolean }
+interface Msg { cites?: Cite[]; id: number; role: 'person' | 'agent'; author: string; participant: string | null; text: string; at: string; via: string | null; re: number[]; kind: Kind; run: string | null; runUrl: string | null; attempt: string | null; question: string | null; invitation: number | null; addressed: string[]; requests?: number[]; attachments?: Pinned }
 interface Run { key: string; workspace: string; workflow: string; run: string; relation: string; done: boolean; title: string }
 interface Req { id: number; participant: string; target: string; question: string; source: number[]; by: string; byRun: string | null; awaitedBy: string | null; horizon: number; state: string; late: boolean; run: string | null; runUrl: string | null; error: string | null; tries: number; created: string; updated: string; answeredBy: number | null; deliveredTo: number | null; instruct: boolean; role: string; receipt: string; held: string | null }
 interface Ov { id: number; author: string; run: string | null; purpose: string; outcome: string | null; unresolved: string[]; through: number; sources: number[]; note: string; at: string }
@@ -85,6 +87,7 @@ interface Conv {
   membership: { id: number; participant: string; kind: string; action: 'join' | 'leave'; by: string; at: string; note: string }[]
   messages: Msg[]; requests: Req[]; tokens: Map<string, number>; runs: Run[]; archived: number; asking: number[]
   progression?: unknown // workflow_editor p18: a synthetic room's conductor graph, as WFE reads it
+  reviews?: Record<string, unknown>[] // the human review rounds of the runs serving the room (p17)
   obligations?: Record<string, unknown>[] // and what WFE then reads as owed (its conductor and delegations)
 }
 const P = (participant: string, o: { projectName: string | null; converse: string | null; discuss: string | null; state?: string; problem?: string | null; kind?: 'project' | 'facilitator'; workflow?: string }) => ({
@@ -99,6 +102,12 @@ const participants = [
   P('ponderer', { projectName: 'ponderer (discussions)', converse: 'converse', discuss: null }),
   P('ponderer', { projectName: 'ponderer (discussions)', converse: null, discuss: null, kind: 'facilitator', workflow: 'conduct' }),
 ]
+// The catalog's braindumps (refactor_aghangout p3): GET /wfe/api/catalog; a message's `cites` are pinned to this commit.
+const CATALOG = [
+  { id: 'episodes/agdev', title: 'agdev の基幹ワークフロー（fixture）', excerpt: '人間の願望や好み、思考を braindump という自由形式で記述し、workflow で実現する。' },
+  { id: 'episodes/hangout', title: '会話から記録へ、そして戻る（fixture）', excerpt: '会話で読んだ記録の版を添付し、元の発言に戻れるようにしたい。' },
+]
+const CATALOG_COMMIT = 'c47a1b0e5d9f00112233445566778899aabbccdd'
 const project = (p: string) => participants.find(x => x.participant === p && x.kind === 'project')
 const convs = new Map<string, Conv>()
 // fix p2: every close/reopen the page sent, and rooms whose next closes fail.
@@ -111,6 +120,7 @@ let failPosts = 0
 // every room the page created, in order (GET /fixture/creates)
 const creates: { id: string; title: string }[] = []
 let metaWrites = 0
+const reviewStarts: string[] = []
 let down = false
 let membershipId = 1
 let reqId = 1
@@ -281,7 +291,7 @@ function view(req: IncomingMessage, c: Conv, since: number) {
   const live = c.messages.at(-1)?.id ?? 0
   const prog = progressOf(c)
   return {
-    activities: prog.activities, obligations: c.obligations ?? prog.obligations, annotations: [],
+    activities: prog.activities, obligations: c.obligations ?? prog.obligations, annotations: [], reviews: c.reviews ?? [],
     progression: c.progression ?? progressionOf(c, req),
     ...(msgfiles.info() ? { attachmentFiles: msgfiles.info() } : {}),
     person: 'iwaag',
@@ -289,7 +299,7 @@ function view(req: IncomingMessage, c: Conv, since: number) {
     facilitations: c.facilitations,
     overview: overviewOf(c), overviews: c.overviews.map(o => ({ ...o, after: c.messages.filter(m => m.id > o.through).length })), brief: briefOf(c), status: statusOf(c), meta: c.meta,
     members: c.members, membership: c.membership,
-    messages: c.messages.filter(m => m.id > since).map(m => ({ ...m, runUrl: m.run ? runUrl(req, m.run) : null, attachments: [...attachmentViews(m.attachments), ...msgfiles.views(c.id, m.id, `${origin(req)}/wfe/`)] })),
+    messages: c.messages.filter(m => m.id > since).map(m => ({ ...m, runUrl: m.run ? runUrl(req, m.run) : null, attachments: [...attachmentViews(m.attachments), ...(m.cites ?? []), ...msgfiles.views(c.id, m.id, `${origin(req)}/wfe/`)] })),
     requests: c.requests.map(i => ({ ...i, runUrl: i.run ? runUrl(req, i.run) : null })),
     links: [],
     runs: c.runs.map(runView(req)),
@@ -362,7 +372,10 @@ async function post(req: IncomingMessage, res: ServerResponse, id: string, b: Re
   else return send(res, 409, { error: `whom is this for? ${id} has no default addressee`, detail: { code: 'choose-recipient', members: projectsOf(c) } })
   let attachments: Pinned
   try { attachments = pinAttachments(b.challenges) } catch (e) { return send(res, (e as { status?: number }).status ?? 400, { error: (e as Error).message }) }
-  const m: Msg = { id: nextId++, role: 'person', author: 'iwaag', participant: 'iwaag', text: String(b.text ?? ''), at: now(), via: null, re, kind: 'message', run: null, runUrl: null, attempt: null, question: null, invitation: null, addressed: targets.map(t => t.p), ...(attachments.length ? { attachments } : {}) }
+  const unknownCite = (Array.isArray(b.cites) ? b.cites as string[] : []).find(x => !CATALOG.some(k => k.id === x))
+  if (unknownCite) return send(res, 400, { error: `no braindump ${unknownCite} in the catalog`, detail: { code: 'unknown-braindump' } })
+  const cites: Cite[] = (Array.isArray(b.cites) ? b.cites as string[] : []).map(x => ({ kind: 'braindump', id: x, commit: CATALOG_COMMIT, title: CATALOG.find(k => k.id === x)!.title, sha256: '0'.repeat(64), changed: null, removed: false }))
+  const m: Msg = { id: nextId++, role: 'person', author: 'iwaag', participant: 'iwaag', text: String(b.text ?? ''), at: now(), via: null, re, kind: 'message', run: null, runUrl: null, attempt: null, question: null, invitation: null, addressed: targets.map(t => t.p), ...(attachments.length ? { attachments } : {}), ...(cites.length ? { cites } : {}) }
   c.messages.push(m); c.tokens.set(String(b.token), m.id); c.updated = m.at
   msgfiles.accept(id, String(b.token), m.id, got.digest, got.files)
   if (o.lead) facOf(c)!.brief = m.id
@@ -521,6 +534,24 @@ function seed() {
   b = person(c, '結果を待ってから進行を終えた例です。（fixture）')
   c.facilitations[0]!.state = 'ended'; c.facilitations[0]!.ended_at = hours(20.4); c.defaultTo = 'forge'
   c.held = 'ponderer/conduct/run-900 has completed and nobody facilitates now (resume to start a conductor turn)'
+  // Top page (this run): an open room whose run's work waits for the person's human review.
+  c = make('fx-review-due', { title: '短い3Dデモの結果レビューをお願いします（fixture・Human review待ち）', at: 200, state: 'open', members: ['forge'] })
+  b = person(c, '3Dデモを作ってほしい。できたらレビューする。（fixture）')
+  agent(c, 'forge', 'デモができました。結果をレビューしてください。（fixture）', 'result', [b.id])
+  c.owedWork = 1
+  c.reviews = [{ id: 'rv1', runKey: 'forge/provide/run-077', state: 'awaiting', text: 'Awaiting review', summary: '短い3Dデモ', reviewer: null, prepared: { at: hours(0.4), by: 'forge-agent' }, subjects: [{ title: '短い3Dデモ', presentation: 'p1', run: 'forge/provide/run-077' }], decision: null, page: 'http://fixture.invalid:8300/review/rv1', api: 'api/projects/forge/runs/provide/run-077/reviews/rv1' }]
+  // A review waiting in a room whose status shows nothing (no owed work, no run under way, no question).
+  c = make('fx-review-resting', { title: '静かな会話に残ったレビュー待ち（fixture・状態には何も出ない）', at: 300, state: 'open', members: ['forge'] })
+  b = person(c, '結果を見せてほしい。（fixture）')
+  agent(c, 'forge', '結果を用意しました。レビューをお願いします。（fixture）', 'result', [b.id])
+  c.reviews = [{ id: 'rv2', runKey: 'forge/provide/run-078', state: 'awaiting', text: 'Awaiting review', summary: '静かな結果', reviewer: null, prepared: { at: hours(0.4), by: 'forge-agent' }, subjects: [{ title: '静かな結果', presentation: 'p1', run: 'forge/provide/run-078' }], decision: null, page: 'http://fixture.invalid:8300/review/rv2', api: 'api/projects/forge/runs/provide/run-078/reviews/rv2' }]
+  // Work under way beside a review that is being reviewed; the person's own message is the newest (run-008).
+  c = make('fx-working-review', { title: '作業中で、レビューも進行中の会話（fixture）', at: 5000, state: 'open', members: ['forge'] })
+  b = person(c, '最初の3Dデモを作ってほしい。（fixture）')
+  agent(c, 'forge', '最初のデモができました。レビューをお願いします。（fixture）', 'result', [b.id])
+  person(c, '続きでもう一つ、色違いも作ってください。（fixture）')
+  c.owedWork = 1
+  c.reviews = [{ id: 'rv3', runKey: 'forge/provide/run-079', state: 'reviewing', text: 'Reviewing', summary: '最初のデモ', reviewer: null, prepared: { at: hours(0.4), by: 'forge-agent' }, subjects: [{ title: '最初のデモ', presentation: 'p1', run: 'forge/provide/run-079' }], decision: null, page: 'http://fixture.invalid:8300/review/rv3', api: 'api/projects/forge/runs/provide/run-079/reviews/rv3' }]
   // Workflows beside the speech (argue p4 ex3).
   c = make('fx-workflows', { title: '画像の手配の手順を見直す（fixture・ワークフロー）', at: 2.8, state: 'open', members: ['forge'] })
   const wmsg = (who: string, text: string, h: number, attempt: string | null, kind: Kind = 'reply') => { const m: Msg = { id: nextId++, role: who === 'iwaag' ? 'person' : 'agent', author: who === 'iwaag' ? 'iwaag' : `${who}-agent`, participant: who, text, at: hours(h), via: null, re: [], kind, run: who === 'iwaag' ? null : who === 'ponderer' ? 'ponderer/conduct/run-020' : 'forge/discuss/run-012', runUrl: null, attempt, question: null, invitation: null, addressed: [] }; c.messages.push(m); return m }
@@ -610,6 +641,43 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   for await (const ch of req) chunks.push(ch as Buffer)
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return {} }
 }
+let heldNotices: { id: string; to: string; title: string; link: string; from: string; posted: string; updated: string; by: string }[] = []
+let noticesDown = false
+const fxCycle = (n: number) => ({ n, state: 'ended', run: null, claimed_at: new Date(Date.now() - (5 - n) * 86400e3).toISOString(), ended_at: new Date(Date.now() - (5 - n) * 86400e3 + 3600e3).toISOString(), run_state: 'completed', outcome: `cycle ${n} done`, artifact: null, open_question: null, proposed: null })
+const fxTask = (id: string, state: string, run: boolean) => ({
+  id, url: `https://example.test/task/${id}`, title: id, name: id, objective: 'A fixture task', person: 'iwaag', label: null, state,
+  manifest: null, next: state === 'ended' ? null : { kind: 'time', at: new Date(Date.now() + 6 * 3600e3).toISOString(), cycle: 4 }, owner: 'iwaag', phase: 'between', phase_text: 'between cycles', open_cycle: null,
+  live: null, work: [], delay: null, last_outcome: fxCycle(3), cycles: [fxCycle(1), fxCycle(2), fxCycle(3)], ended: state === 'ended' ? { by: 'iwaag', at: new Date().toISOString(), reason: 'done' } : null,
+  run: { on: run, settable: state !== 'ended', in_flight: null, then: '', finish_proposed: null },
+  profiles: null as { support?: string; projects?: Record<string, string> } | null,
+  words: [] as { id: number; words: string; by: string; source: string; receipt: string; given: string; applied_from: number | null }[],
+})
+const fxTasks = [fxTask('fx-art-cycles', 'active', true), fxTask('fx-idle-cycles', 'paused', false), fxTask('fx-old-cycles', 'ended', false)]
+// AGHANGOUT_FX_MANY=<n>: n more recurring tasks in mixed states with long titles, for the dashboard's many-task layout.
+for (let i = 0; i < Number(process.env.AGHANGOUT_FX_MANY ?? 0); i++) {
+  const st = i % 5 === 4 ? 'idle' : i % 3 === 0 ? 'paused' : 'active'
+  const t = fxTask(`fx-many-${i + 1}-cycles`, st, st === 'active')
+  t.name = ['ミニゲームの遊び心地を毎週見直して改善案を出し続ける長期タスク', 'cluster-health-and-capacity-review-for-every-host', 'ドキュメント整備', 'weekly release notes digest', '画像生成ワークフローの品質確認'][i % 5]! + ` ${i + 1}`
+  t.title = t.name
+  const m = t as Record<string, unknown>
+  m.label = i % 4 === 0 ? 'experiment' : null
+  if (st === 'active' && i % 2 === 0) { m.open_cycle = 4; m.next = null }
+  fxTasks.push(t)
+}
+// the manifest page says which task uses which accepted version (refactor_aghangout p3)
+;(fxTasks[0] as Record<string, unknown>).manifest = { manifest: 'fx-plan', version: 1, pending: null }
+fxTasks[0]!.words.push({ id: 1, words: 'Earlier: keep the palette warm', by: 'iwaag', source: 'expo', receipt: 'r0', given: new Date(Date.now() - 86400e3).toISOString(), applied_from: 3 })
+fxTasks[2]!.words.push({ id: 1, words: 'Last words before the end', by: 'iwaag', source: 'expo', receipt: 'r1', given: new Date(Date.now() - 2 * 86400e3).toISOString(), applied_from: 2 })
+const wordPosts: Record<string, unknown>[] = []
+let wordsFail = false
+const FX_PROFILES = ['local', 'sonnet', 'opus', 'stub']
+const profilePosts: Record<string, unknown>[] = []
+const fxGates: Record<string, { accepting: boolean; since: string; by: string; reason: string | null }> = {}
+let gateFail = 0
+const rqResolved = new Set<string>()
+let rqDown: string | null = null
+const rqAnswers: unknown[] = []
+const noticeReads: string[] = []
 function send(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(data))
@@ -640,12 +708,122 @@ createServer(async (req, res) => {
   if (url.pathname === '/fixture/dialogue-reads' && method === 'GET') return send(res, 200, { reads: dialogueReads.get(url.searchParams.get('id') ?? '') ?? 0 })
   if (url.pathname === '/fixture/files' && method === 'POST') return send(res, 200, msgfiles.control(await body(req)))
   if (url.pathname === '/fixture/file-posts' && method === 'GET') return send(res, 200, { posts: msgfiles.posts() })
+  if (url.pathname === '/fixture/review-starts' && method === 'GET') return send(res, 200, { starts: reviewStarts })
+  if (/^\/wfe\/api\/projects\/.+\/reviews\/[^/]+\/start$/.test(url.pathname) && method === 'POST') {
+    reviewStarts.push(url.pathname)
+    for (const c of convs.values()) for (const r of c.reviews ?? []) if (url.pathname.endsWith(`/wfe/${r.api}/start`)) r.state = 'reviewing'
+    return send(res, 200, { ok: true })
+  }
+  // signaller stand-in (お知らせ): WFE's service directory names a schedule service; it answers api/notices (all, each for the person).
+  // /fixture/notices sets what it holds (POST {notices}, or {down:true} to make it unreadable) and says how often it was read.
+  if (url.pathname === '/wfe/api/services' && method === 'GET') return send(res, 200, { services: [{ project: 'signaller', service: 'schedule', url: `${origin(req)}/fixture/signaller/`, status: 'running' }] })
+  // signaller stand-in for the long-task dashboard: three recurring tasks and `words` (receipt-idempotent; 409 for an ended task).
+  // /fixture/words {fail:true} makes the next sends fail; GET answers what was received.
+  if (url.pathname.startsWith('/fixture/signaller/api/overview') || url.pathname.startsWith('/fixture/signaller/api/recurring')) {
+    res.setHeader('access-control-allow-origin', '*')
+    const m = /\/api\/recurring\/([^/]+)(?:\/(words|run|profiles))?$/.exec(url.pathname)
+    const task = m ? fxTasks.find(t => t.id === decodeURIComponent(m[1]!)) : undefined
+    if (url.pathname.endsWith('/api/overview')) return send(res, 200, { at: new Date().toISOString(), tasks: fxTasks.map(t => ({ ...t, words: undefined, words_count: t.words.length })) })
+    if (!task) return send(res, 404, { error: 'unknown task' })
+    if (m![2] === 'profiles' && method === 'POST') {
+      const b = await body(req)
+      profilePosts.push({ task: task.id, ...b })
+      if (task.state === 'ended') return send(res, 409, { error: 'the task has ended' })
+      const pr = b.profiles as { support?: string; projects?: Record<string, string> } | null
+      const names = [pr?.support, ...Object.values(pr?.projects ?? {})].filter(Boolean) as string[]
+      const bad = names.find(n => !FX_PROFILES.includes(n))
+      if (bad) return send(res, 400, { error: `unknown profile "${bad}" (known: ${FX_PROFILES.join(', ')})` })
+      task.profiles = pr
+      return send(res, 200, { profiles: pr, applies_from: 4 })
+    }
+    if (m![2] === 'words' && method === 'POST') {
+      const b = await body(req)
+      wordPosts.push({ task: task.id, ...b })
+      if (task.state === 'ended') return send(res, 409, { error: 'the task has ended' })
+      if (wordsFail) return send(res, 503, { error: 'signaller is busy' })
+      let e = task.words.find(w => w.receipt === b.receipt)
+      if (!e) { e = { id: task.words.length + 1, words: String(b.words), by: String(b.by), source: String(b.source), receipt: String(b.receipt), given: new Date().toISOString(), applied_from: null }; task.words.push(e) }
+      return send(res, 200, { ...e, applies_from: 4 })
+    }
+    return send(res, 200, task)
+  }
+  // Worker gates (refactor_aghangout p2): two remote PCs; POST /fixture/gate {fail:n} makes the next gate changes fail.
+  if (url.pathname === '/wfe/api/workers' && method === 'GET') return send(res, 200, { workers: [
+    { id: 'fx-pc', label: 'Fixture PC', state: 'available', profiles: FX_PROFILES, gate: fxGates['fx-pc'] ?? null, accepting: fxGates['fx-pc']?.accepting ?? true },
+    { id: 'fx-pc2', label: 'Fixture PC 2', state: 'unavailable', profiles: FX_PROFILES, gate: fxGates['fx-pc2'] ?? null, accepting: fxGates['fx-pc2']?.accepting ?? true, queued: fxGates['fx-pc2']?.accepting === false ? [{ id: 9, note: 'closed to new runs' }] : [] }] })
+  const gm = /^\/wfe\/api\/workers\/([^/]+)\/gate$/.exec(url.pathname)
+  if (gm && method === 'POST') {
+    const b = await body(req)
+    await new Promise(r => setTimeout(r, 400))
+    if (gateFail > 0) { gateFail--; return send(res, 503, { error: 'coordinator is busy (fixture)' }) }
+    fxGates[gm[1]!] = { accepting: !!b.accepting, since: new Date().toISOString(), by: String(b.by ?? 'person'), reason: b.reason ? String(b.reason) : null }
+    return send(res, 200, { worker: gm[1], gate: fxGates[gm[1]!] })
+  }
+  if (url.pathname === '/fixture/gate' && method === 'POST') { gateFail = Number((await body(req)).fail ?? 1); return send(res, 200, { gateFail }) }
+  // あなたの対応待ち (WFE docs/person-requests.md): a review (fx-review-due's round), a question asked in an open
+  // room, a run-only question and a signaller decision. POST /fixture/requests {resolve: id} resolves one
+  // elsewhere; {down: 'signaller'|null} makes a source unreadable; GET lists the answers received.
+  if (url.pathname === '/wfe/api/person/requests' && method === 'GET') {
+    const now = new Date().toISOString()
+    const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+    const review = convs.get('fx-review-due')?.reviews?.[0] as { state?: string } | undefined
+    const asking = [...convs.values()].find(c => c.state === 'open' && c.messages.some(m => m.kind === 'question'))
+    const q0 = asking?.messages.filter(m => m.kind === 'question').at(-1)
+    const q = q0 && !asking!.messages.some(m => m.role === 'person' && m.re.includes(q0.id)) ? q0 : undefined
+    const items: Record<string, unknown>[] = [
+      { id: 'wfe-review/forge/provide/run-077/rv1', kind: 'review', source: 'wfe-review', text: '短い3Dデモの結果をレビューしてください（fixture）', addressee: 'iwaag', from: 'forge', since: ago(0.5), project: 'forge',
+        run: { workspace: 'forge', project: 'forge', workflow: 'provide', run: 'run-077', uid: 'u77', seq: 1, url: 'http://fixture.invalid/run-077' }, task: null,
+        work: { node: 'review', name: '結果のレビュー', waits: 'Human review' }, state: review?.state ?? 'awaiting',
+        action: { kind: 'review-page', url: 'http://fixture.invalid:8300/review/rv1', api: 'api/projects/forge/runs/provide/run-077/reviews/rv1' } },
+      { id: 'wfe-question/forge/provide/run-090/q1', kind: 'question', source: 'wfe-question', text: '出力形式はPNGとSVGのどちらにしますか？（fixture・runだけの質問）', addressee: 'iwaag', from: 'forge', since: ago(2), project: 'forge',
+        run: { workspace: 'forge', project: 'forge', workflow: 'provide', run: 'run-090', uid: 'u90', seq: 1, url: 'http://fixture.invalid/run-090' }, task: null,
+        work: { node: 'format', name: '出力形式を決める', waits: 'answer' }, action: { kind: 'answer', url: null, api: 'api/projects/forge/runs/provide/run-090/questions', question: 'q1' } },
+      ...(asking && q ? [{ id: `conversation/${asking.id}/${q.id}`, kind: 'question', source: 'conversation', text: q.text, addressee: 'iwaag', from: q.participant ?? q.author, since: q.at, project: null, run: null, task: null,
+        work: { node: null, name: null, waits: 'the person’s reply' }, action: { kind: 'answer', url: null, room: { conversation: asking.id, message: q.id, open: true } } }] : []),
+      { id: 'signaller/fx-cycles/3', kind: 'decision', source: 'signaller', text: '次のサイクルを始めるか、タスクを終えるか決めてください（fixture）', addressee: 'iwaag', from: 'ponderer', since: ago(5), project: null, run: null,
+        task: { id: 'fx-cycles', cycle: 3, url: 'http://fixture.invalid/task/fx-cycles', state: 'paused' }, work: { node: null, name: null, waits: 'decision' }, action: { kind: 'task-page', url: 'http://fixture.invalid/task/fx-cycles' } },
+    ].filter(i => !rqResolved.has(String(i.id)) && !(i.kind === 'review' && !['awaiting', 'start-failed', 'reviewing', 'starting'].includes(String(i.state))) && !(rqDown && String(i.source).startsWith(rqDown)))
+    const src = (k: string) => rqDown && k.startsWith(rqDown === 'wfe' ? 'runs' : rqDown) ? { state: 'failed', at: null, ageSeconds: null, error: `${k} unreadable (fixture)`, items: 0 } : { state: 'ok', at: now, ageSeconds: 0, error: null, items: 1 }
+    return send(res, 200, { person: 'iwaag', at: now, complete: !rqDown, items, sources: { runs: src('runs'), conversations: src('conversations'), signaller: src('signaller') }, excluded: [] })
+  }
+  if (/^\/wfe\/api\/projects\/forge\/runs\/provide\/run-090\/questions$/.test(url.pathname) && method === 'POST') {
+    const b = await body(req)
+    if (rqResolved.has('wfe-question/forge/provide/run-090/q1')) return send(res, 409, { error: 'the question was answered meanwhile', detail: { code: 'question-answered' } })
+    rqAnswers.push(b); rqResolved.add('wfe-question/forge/provide/run-090/q1')
+    return send(res, 200, { duplicate: false })
+  }
+  if (url.pathname === '/fixture/requests') {
+    if (method === 'POST') { const b = await body(req); if (b.resolve) rqResolved.add(String(b.resolve)); if ('down' in b) rqDown = b.down ? String(b.down) : null; if (b.reset) { rqResolved.clear(); rqDown = null } }
+    return send(res, 200, { answers: rqAnswers, resolved: [...rqResolved], down: rqDown })
+  }
+  if (url.pathname === '/fixture/profiles') return send(res, 200, { posts: profilePosts })
+  if (url.pathname === '/fixture/words') {
+    if (method === 'POST') wordsFail = !!(await body(req)).fail
+    return send(res, 200, { posts: wordPosts, fail: wordsFail })
+  }
+  if (url.pathname === '/fixture/signaller/api/notices' && method === 'GET') {
+    noticeReads.push(url.searchParams.get('to') ?? '')
+    if (noticesDown) { res.writeHead(503); return res.end() }
+    res.setHeader('access-control-allow-origin', '*')
+    return send(res, 200, { notices: heldNotices })
+  }
+  if (url.pathname === '/fixture/notices') {
+    if (method === 'POST') { const b = await body(req); if (Array.isArray(b.notices)) heldNotices = b.notices as typeof heldNotices; if ('down' in b) noticesDown = !!b.down }
+    return send(res, 200, { reads: noticeReads.length, to: noticeReads.at(-1) ?? null })
+  }
   if (url.pathname === '/fixture/down' && method === 'POST') { down = !!(await body(req)).down; return send(res, 200, { down }) }
   if (url.pathname === '/fixture/challenges') return challengeControl(req, res, method === 'POST' ? await body(req) : {}, send)
   if (url.pathname.startsWith('/wfe/api/challenges')) {
     if (down) { req.socket.destroy(); return }
     if (method !== 'GET' && req.headers.origin && req.headers.origin !== origin(req)) return send(res, 403, { error: `origin "${req.headers.origin}" may not write` })
     return challengeRoute(req, res, url, () => body(req), send)
+  }
+  if (url.pathname === '/wfe/api/catalog' && method === 'GET') return send(res, 200, { configured: true, braindumps: CATALOG })
+  // Manifests (refactor_aghangout p3): fixture/manifests.ts; POST /fixture/manifests controls it.
+  if (url.pathname === '/fixture/manifests') return send(res, 200, manifestControl(method === 'POST' ? await body(req) : {}))
+  if (url.pathname.startsWith('/wfe/api/manifests') || /^\/wfe\/api\/conversations\/[^/]+\/manifests$/.test(url.pathname)) {
+    if (down) { req.socket.destroy(); return }
+    return manifestRoute(req, res, url, () => body(req), send, `${origin(req)}/wfe/`)
   }
   // An older client's discussion routes are gone (challenge p2): one tree for every conversation.
   if (url.pathname.startsWith('/wfe/api/discussions')) return send(res, 404, { error: 'not found' })

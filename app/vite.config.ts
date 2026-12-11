@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
 
 // The bundle uses relative URLs (`base: './'`), so it runs under any path:
 // /hangout/ on the agdev origin, or a host of its own. `npm run dev` proxies
@@ -6,6 +7,7 @@ import { defineConfig } from 'vite'
 // page and the API are one origin there too.
 export default defineConfig({
   base: './',
+  plugins: [react()],
   build: { outDir: 'dist', emptyOutDir: true },
   server: {
     host: true,

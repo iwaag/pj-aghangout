@@ -15,12 +15,13 @@ What you can see:
   release (`wfe version` prints the release folder), `wfe conversation
   help`, and the live API on the agdev origin (`/wfe/api/conversations`).
   One-to-one, group and facilitated rooms are one kind of conversation
-  there (challenge p2); the room is `src/room.ts`.
-- `app/fixture/server.ts` — a scripted stand-in for that API, and
-  `app/checks/browser.ts` — the browser checks that drive the built page
-  against it.
+  there (challenge p2); the room is `src/features/room/` (`devdocs/design.md`
+  maps every destination to its feature).
+- `app/fixture/server.ts` — a scripted stand-in for that API (and for
+  manifests, challenges, workflow records and the catalog), to drive the
+  built page against without touching a real WFE.
 - `scripts/deploy.sh` — builds a commit and makes it the served release.
-- Playwright's Chromium and WebKit on this host (the checks use them).
+- Playwright's Chromium and WebKit on this host (`playwright-core` is a dev dependency).
 
 ## Facts
 
@@ -38,8 +39,9 @@ What you can see:
   character still works, with a plain presentation.
 - The person's display preferences, drafts and unsent messages live in
   their browser (`src/local.ts`); a message is retried with its token.
-- A change is ready when `npm run check` and `npm run browser-check` (both
-  engines when layout changed) pass on the fixture. Deploying is
+- A change is ready when `npm run build` passes and the changed journey was
+  walked through on the fixture (a small Playwright script kept in `.local/`,
+  not versioned). Deploying is
   `scripts/deploy.sh <commit>` of a committed revision; the served page is
   `/hangout/` on the agdev origin, and a reload shows the new release.
 - Screenshots and other evidence go in the run folder or `.local/`; tracked

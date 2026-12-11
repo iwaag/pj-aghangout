@@ -23,18 +23,20 @@ export interface Character {
   lore: string
   style: string
   face: string | null // relative to the page
+  faceSmall: string | null // a 128 px derivative (public/faces/, scripts/faces.sh) for avatars of a few dozen px
   room: string // background, relative to the page
   accent: string // name plate and highlights
 }
 
 interface Exported { id: string; name: string; nickname: string | null; color: string | null; lore: string | null; style: string | null; portrait: { path: string } | null }
-interface Cast { rooms: { lobby: string; meeting: string }; participants: Record<string, { character: string; room?: string; role?: string }> }
+interface Cast { partner: string; rooms: { lobby: string; meeting: string }; participants: Record<string, { character: string; room?: string; role?: string }> }
 const EXPORT = exported as unknown as { source: { commit: string | null }; characters: Record<string, Exported>; rooms: Record<string, { background: { path: string } }> }
 const CAST = cast as Cast
-const PLAIN_ACCENT = '#9fb7ff'
+// The one partner the top page talks to (cast.json `partner`); no per-visit choice.
+export const FIXED_PARTNER = CAST.partner
 // The accent of a room with several projects in it (ponderer leads those).
 export const personAccent = personSeam
-export const sharedAccent = () => shared() ?? PLAIN_ACCENT
+export const sharedAccent = () => shared()
 
 const roomPath = (id: string | undefined) => {
   const r = id ? EXPORT.rooms[id] : undefined
@@ -62,8 +64,9 @@ export function characterOf(target: { workspace: string; projectName?: string | 
     lore: c.lore ?? '',
     style: c.style ?? '',
     face: c.portrait ? `cast/${c.portrait.path}` : null,
+    faceSmall: c.portrait ? `faces/${c.id}.webp` : null,
     room: roomPath(m.room),
-    accent: seamOf(target.workspace) ?? c.color ?? PLAIN_ACCENT,
+    accent: seamOf(target.workspace),
   }
   return {
     id: target.workspace,
@@ -74,8 +77,9 @@ export function characterOf(target: { workspace: string; projectName?: string | 
     lore: '',
     style: '',
     face: null,
+    faceSmall: null,
     room: LOBBY_ROOM,
-    accent: seamOf(target.workspace) ?? PLAIN_ACCENT,
+    accent: seamOf(target.workspace),
   }
 }
 

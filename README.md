@@ -19,8 +19,21 @@ unavailable.
 | `conversation-page` | the page, served at `/hangout/` on the installation's origin |
 | `dialogue-renderer` | `renderer/render.ts`: turns one discussion message into one short line in its speaker's voice, called by WFE's dialogue worker |
 
-It also has a `discuss` workflow (`devdocs/workflows/discuss.yaml`), so the project's agent takes part
-in conversations; `change` and `freework` are the workflows for changing it.
+`devdocs/workflows/change.yaml` is the workflow for changing the page. The owner's installation also
+gives the project a shared `discuss` workflow (so its agent can take part in conversations) from its own
+private catalog; that workflow is not part of this repository and `project.yaml` does not name it, so the
+page and the project work without it (the agent simply does not join discussions).
+
+## Notices (お知らせ)
+
+The top page shows, above the partners, the notices that a **signaller** holds for you
+(<https://github.com/iwaag/pj-signaller>, its `schedule` service). The page finds that service through WFE's
+service directory (`GET api/services?project=signaller`), reads `GET <schedule url>api/notices`
+(`app/src/notices.ts`) and lists one line per notice: the title (a link, if it is an http(s) address),
+who posted it and when. Without a running signaller `schedule` service, or when it cannot be read, nothing
+is shown (a line in the browser console only). Install signaller in the same installation to see notices
+(for example requests that other projects raise for you). The behaviour is covered by unit tests on the
+reader (`app/test/notices.test.ts`); it has not been reproduced against another installation.
 
 ## Summon it
 

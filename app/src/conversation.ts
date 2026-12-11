@@ -1,7 +1,7 @@
 // What a room shows, derived from WFE's conversation view
 // (docs/conversations.md, challenge p2): one kind of conversation — a person
 // with one project, several, or a room ponderer leads. Pure functions, no
-// DOM: room.ts draws what these return, and test/ checks them. WFE is the
+// DOM: features/room/ draws what these return, and test/ checks them. WFE is the
 // authority: who spoke, which run and request a line came from, what came of
 // every request and whom a message will reach are read here, never inferred
 // from order or recency.
