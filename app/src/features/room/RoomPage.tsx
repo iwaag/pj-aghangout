@@ -27,6 +27,7 @@ import { discussChallenge } from '../challenges/ChallengesPage.tsx'
 import { Composer } from './Composer.tsx'
 import { MessageSlip, type Speaker } from './MessageSlip.tsx'
 import { BraindumpPicker } from './BraindumpPicker.tsx'
+import { GuildPicker } from './GuildPicker.tsx'
 import { Panel, PanelTabs, WorkflowCard, type PanelId } from './Panels.tsx'
 import { WorkflowRecordView } from './WorkflowRecord.tsx'
 import { Player } from './Player.tsx'
@@ -304,7 +305,7 @@ export function RoomPage({ conv, initial, partner: withPartner, play: playInAddr
             cursor={cursor} setCursor={setCursor} nameOf={nameOf} line={lineOf} opened={opened} onToggle={onToggle} onReply={onReply} onRecord={onRecord} openChallenge={openChallenge} jump={onShow} /> : null}
         </div>
         {panel ? <Panel panel={panel} close={closePanel} v={v} conv={conv} exists={exists} partner={partner} participants={participants} nameOf={nameOf} person={person}
-          jump={jump} refresh={() => c.refresh()} records={records} openRecord={openRecord} challenges={challenges} braindumps={<BraindumpPicker conv={conv} toComposer={toComposer} />} workflow={workflow} openActions={openActions} /> : null}
+          jump={jump} refresh={() => c.refresh()} records={records} openRecord={openRecord} challenges={challenges} braindumps={<BraindumpPicker conv={conv} toComposer={toComposer} />} guild={<GuildPicker conv={conv} toComposer={toComposer} />} workflow={workflow} openActions={openActions} /> : null}
       </div>
       <Composer conv={conv} view={v} exists={exists} partner={partner} setup={exists === false && !partner ? setup : null} setSetup={setSetup}
         participants={participants} nameOf={nameOf} addressing={addressing} setAddressing={setAddressing}

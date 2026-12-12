@@ -13,11 +13,12 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { newToken, type ConversationView, type Participant } from '../../api.ts'
 import { addressable, recipients, titleFrom, type Recipients } from '../../conversation.ts'
 import { admit, canAttach, nameFor } from '../../files.ts'
+import { citation, excerpt, quote } from '../../guild.ts'
 import { dropFiles, filesFor, keepFiles } from '../../filestore.ts'
 import * as local from '../../local.ts'
 import { services } from '../../shell/services.ts'
 import { Feedback } from '../../ui/ui.tsx'
-import { ChallengeTray, CiteTray, PendingFiles } from './Attachments.tsx'
+import { ChallengeTray, CiteTray, GuildTray, PendingFiles } from './Attachments.tsx'
 import { deliver, drop, put, useOutbox } from './outbox.ts'
 import { bumpTrays, useTrays } from './trays.ts'
 
@@ -70,6 +71,7 @@ export function Composer(p: ComposerProps) {
   const limits = v?.attachmentFiles ?? services.listing.get().listing?.attachmentFiles ?? null
   const attached = local.attached(conv)
   const cited = local.cited(conv)
+  const guilds = local.guildCited(conv)
   const partnerDown = !!p.partner && p.exists === false && p.participants.find(x => x.participant === p.partner)?.state === 'unavailable'
 
   const words = (x: Recipients): string => {
@@ -95,30 +97,40 @@ export function Composer(p: ComposerProps) {
 
   const submit = async () => {
     const body = text.trim()
-    if (!body && !pending.length) return
+    if (!body && !pending.length && !guilds.length) return
     if (creating && !setup!.members.length && !setup!.facilitate) { setNote('参加するプロジェクトを選ぶか、進行を頼んでください。'); return }
     if (r.kind === 'none') { document.querySelector<HTMLElement>('.ag-to button')?.focus(); setNote('宛先を選んでください。'); return }
     if (lead && pending.length) { setNote('進行の依頼にはファイルを付けられません。ファイルを外すか、進行の依頼をやめてください。'); return }
-    if (lead && !body) return
+    if (lead && !body && !guilds.length) return
     if (partnerDown) return
+    // Cited guild requests are read now, at the revision chosen, and frozen into the message before it enters the
+    // outbox: a retry, a reload or a later edit of the post never changes what this message quoted.
+    let quotes: NonNullable<local.Outgoing['quotes']> = []
+    if (guilds.length) {
+      setNote('ギルド依頼の引用を読み込んでいます…')
+      try {
+        quotes = await Promise.all(guilds.map(async g => { const c = await citation(services.home, g.id, g.revision); return { id: g.id, revision: c.revision, title: excerpt(c.text, 40), text: quote(c) } }))
+      } catch (e) { setNote(`ギルド依頼を読めませんでした（送信していません）：${(e as Error).message}`); return }
+    }
     const token = newToken()
     const out: local.Outgoing = {
       conv, token, text: body, at: new Date().toISOString(), state: 'sending', error: null, refused: false,
       // a partner's room not read yet may be new: its first words name whom it is with
       ...(p.exists !== true && p.partner ? { with: p.partner } : {}),
       // the title is fixed with the words, so a retry creates the same room
-      ...(creating ? { create: { title: titleFrom(body) || pending[0]?.name || '', members: setup!.members, facilitate: setup!.facilitate && !!facilitator, check: setup!.check } } : {}),
+      ...(creating ? { create: { title: titleFrom(body) || (quotes[0] ? `ギルド依頼: ${quotes[0].title}` : '') || pending[0]?.name || '', members: setup!.members, facilitate: setup!.facilitate && !!facilitator, check: setup!.check } } : {}),
       ...(lead ? { lead: true } : addr.to.length ? { to: addr.to } : {}),
       ...(addr.re ? { re: [addr.re] } : {}),
       ...(attached.length ? { challenges: attached.map(a => `${a.id}@${a.commit}`) } : {}),
       ...(cited.length ? { cites: cited.map(a => a.id) } : {}),
       ...(pending.length ? { files: pending.map(f => ({ name: f.name, size: f.size, type: f.type })) } : {}),
+      ...(quotes.length ? { quotes } : {}),
     }
     if (pending.length) await keepFiles(token, pending)
     put(out)
     setPending([]); void dropFiles(`pending.${conv}`); setNote('')
     setText(''); local.setDraft(conv, '')
-    local.setAttached(conv, []); local.setCited(conv, []); bumpTrays()
+    local.setAttached(conv, []); local.setCited(conv, []); local.setGuildCited(conv, []); bumpTrays()
     p.setAddressing({ re: null, to: [] })
     p.sent()
     if (await deliver(api, out)) { await p.refresh(); p.sent() }
@@ -129,6 +141,7 @@ export function Composer(p: ComposerProps) {
   const edit = async (o: local.Outgoing) => {
     drop(o.token)
     if (!text.trim()) { setText(o.text); local.setDraft(conv, o.text) }
+    if (o.quotes?.length) local.setGuildCited(conv, [...guilds, ...o.quotes.filter(q => !guilds.some(g => g.id === q.id)).map(q => ({ id: q.id, revision: q.revision, title: q.title }))])
     if (o.cites?.length) local.setCited(conv, [...cited, ...o.cites.filter(id => !cited.some(c => c.id === id)).map(id => ({ id, title: id }))])
     if (o.challenges?.length) local.setAttached(conv, [...attached, ...o.challenges.map(c => c.split('@')).filter(([id, commit]) => id && commit && !attached.some(a => a.id === id)).map(([id, commit]) => ({ id: id!, commit: commit!, title: id! }))])
     bumpTrays()
@@ -167,7 +180,8 @@ export function Composer(p: ComposerProps) {
       </div>
       {partnerDown ? <Feedback phase="bad">{p.nameOf(p.partner!)}は今は応答できません：{p.participants.find(x => x.participant === p.partner)?.problem ?? '理由不明'}。ほかの誰かが代わりに受け取ることはありません。</Feedback> : null}
       {addr.re ? <div className="ag-replyto"><span>#{addr.re} への返信</span><button type="button" className="x" aria-label="返信先を外す" onClick={() => p.setAddressing({ ...addr, re: null })}>✕</button></div> : null}
-      {attached.length || cited.length ? <div className="ag-trays">
+      {attached.length || cited.length || guilds.length ? <div className="ag-trays">
+        <GuildTray items={guilds} remove={id => { local.setGuildCited(conv, local.guildCited(conv).filter(g => g.id !== id)); bumpTrays() }} />
         <ChallengeTray items={attached} remove={id => { local.setAttached(conv, local.attached(conv).filter(a => a.id !== id)); bumpTrays() }} open={a => p.openChallenge(a.id, a.commit)} />
         <CiteTray items={cited} remove={id => { local.setCited(conv, local.cited(conv).filter(a => a.id !== id)); bumpTrays() }} />
       </div> : null}
@@ -176,7 +190,7 @@ export function Composer(p: ComposerProps) {
       {outbox.length ? <div className="ag-outbox">
         {outbox.map(o => {
           const whom = o.create ? '新しい会話を作って: ' : o.lead ? 'ponderer に進行の依頼: ' : o.to?.length ? `→ ${o.to.map(p.nameOf).join('、')}: ` : ''
-          const said = `${whom}${o.text.length > 140 ? `${o.text.slice(0, 140)}…` : o.text}${o.files?.length ? ` 📎${o.files.map(f => f.name).join('、')}` : ''}`
+          const said = `${whom}${o.text.length > 140 ? `${o.text.slice(0, 140)}…` : o.text}${o.files?.length ? ` 📎${o.files.map(f => f.name).join('、')}` : ''}${o.quotes?.length ? ` 🔖ギルド依頼 ${o.quotes.map(q => `「${q.title}」r${q.revision}`).join('、')}` : ''}`
           return <div key={o.token} className={`ag-out ag-out-${o.state}`} data-token={o.token}>
             <span className="ag-out-text">{said}</span>
             {o.state === 'sending'

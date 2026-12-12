@@ -71,6 +71,12 @@ export interface Cited { id: string; title: string }
 export const cited = (conv: string): Cited[] => read<Cited[]>(`cite.${conv}`, [])
 export const setCited = (conv: string, list: Cited[]) => write(`cite.${conv}`, list.length ? list : null)
 
+// Guild requests the composer cites (agguild p5), per conversation, until the message is sent: each at the
+// revision shown when it was chosen. Send reads that revision and freezes it into the message's text.
+export interface GuildCited { id: string; revision: number; title: string }
+export const guildCited = (conv: string): GuildCited[] => read<GuildCited[]>(`guild.${conv}`, [])
+export const setGuildCited = (conv: string, list: GuildCited[]) => write(`guild.${conv}`, list.length ? list : null)
+
 // A challenge being written: the editor's fields, the revision it was based
 // on and the request identity, kept until WFE has published it — a failed
 // or conflicting save is retried or redone from here, never lost.
@@ -109,6 +115,7 @@ export interface Outgoing {
   challenges?: string[] // attached challenges, each <id>@<commit> (challenge p1)
   cites?: string[] // cited braindumps of the catalog, each its path (agdev user_catalog p4)
   files?: { name: string; size: number; type: string }[] // the files it carries; their bytes wait in filestore.ts under the token (workflow_editor p19)
+  quotes?: { id: string; revision: number; title: string; text: string }[] // cited guild requests, frozen at Send (agguild p5); sent below the words
   at: string
   state: 'sending' | 'failed'
   error: string | null

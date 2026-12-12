@@ -10,6 +10,8 @@ import { segments } from '../../model.ts'
 import { agoJa } from '../../reading.ts'
 import { services } from '../../shell/services.ts'
 import { SentAttachments } from './Attachments.tsx'
+import { splitQuotes } from '../../guild.ts'
+import { GuildQuote } from './GuildPicker.tsx'
 
 export const KIND_JA: Record<string, string> = { reply: '返答', question: '質問', progress: '途中経過', result: '結果', synthesis: '要約（解釈）', announce: 'アナウンス', message: '' }
 
@@ -28,6 +30,9 @@ export const MessageSlip = memo(function MessageSlip(p: {
   const ready = line?.state === 'ready' && line.text ? line : null
   const making = line && (line.state === 'pending' || line.state === 'running')
   const shortShown = !!ready && !open
+  // A person's message may carry frozen guild quotations (agguild p5): their words first, each quotation as a card.
+  const split = m.role === 'agent' ? null : splitQuotes(m.text)
+  const quoted = split?.quotes.length ? split : null
   return (
     <>
       {p.unreadBefore ? <li className="unread-mark" id="unread">ここから前回以降の発言</li> : null}
@@ -55,7 +60,8 @@ export const MessageSlip = memo(function MessageSlip(p: {
               : <p className="sh-wait bad">短い表示を作れませんでした。原文を表示しています。 <button type="button" className="small-btn" onClick={() => p.onRetryLine(m.id)}>短い表示を再試行</button></p>}
           </div>
         ) : null}
-        <div className="m-text" id={`mt${m.id}`} hidden={shortShown}><Text text={m.text} /></div>
+        <div className="m-text" id={`mt${m.id}`} hidden={shortShown}><Text text={quoted ? quoted.words : m.text} /></div>
+        {quoted ? <div className="m-guild">{quoted.quotes.map(q => <GuildQuote key={`${q.id}@${q.revision}`} q={q} />)}</div> : null}
         {m.attachments?.length ? <SentAttachments list={m.attachments} home={services.home} fileUrl={(a, d) => services.api.attachmentUrl(a, d)} openChallenge={p.openChallenge} /> : null}
         {p.cards ? <div className="m-cards">{p.cards}</div> : null}
         <div className="m-foot">

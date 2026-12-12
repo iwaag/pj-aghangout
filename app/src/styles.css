@@ -741,3 +741,18 @@ button:disabled { cursor: default; opacity: 0.45; }
   
   .mf-pane { height: auto; }
 }
+
+/* guild requests cited with a message (agguild p5) */
+.guild-chip, .guild-quote { border-color: #b59ad8; }
+.guild-chip { background: rgba(60, 30, 90, 0.4); color: #e8dcfa; }
+.guild-chip .x { color: #b59ad8; }
+.guild-state { font-size: 0.75rem; color: var(--dim); border: 1px solid rgba(181, 154, 216, 0.5); border-radius: 4px; padding: 0 0.3rem; }
+.guild-item { border-color: rgba(181, 154, 216, 0.45); }
+.m-guild { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.4rem; }
+.guild-quote { border: 1px solid #b59ad8; border-left-width: 4px; border-radius: 6px; padding: 0.4rem 0.6rem; background: rgba(60, 30, 90, 0.25); font-size: 0.85rem; }
+.gq-head { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: baseline; }
+.gq-label { font-weight: 600; color: #e8dcfa; }
+.gq-meta, .gq-now { font-size: 0.78rem; color: var(--dim); }
+.gq-now { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.gq-excerpt { margin: 0.3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gq-inputs { margin: 0.2rem 0; padding-left: 1.1rem; font-size: 0.75rem; overflow-wrap: anywhere; }

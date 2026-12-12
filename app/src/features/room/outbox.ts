@@ -6,6 +6,7 @@
 import { ApiError, type Api, type Category } from '../../api.ts'
 import { titleFrom } from '../../conversation.ts'
 import { sendError, toSendFiles } from '../../files.ts'
+import { compose } from '../../guild.ts'
 import { dropFiles, filesFor } from '../../filestore.ts'
 import * as local from '../../local.ts'
 import { Store, useStore } from '../../shell/services.ts'
@@ -34,7 +35,7 @@ export async function deliver(api: Api, out: local.Outgoing): Promise<boolean> {
     // after a failed send posts to the room already made, with the same token.
     if (out.create) {
       const c = out.create
-      await api.create({ id: out.conv, title: c.title || titleFrom(out.text) || out.files?.[0]?.name || '', members: c.members, facilitate: c.facilitate, ...(c.check ? { category: 'check' as Category } : {}) })
+      await api.create({ id: out.conv, title: c.title || titleFrom(out.text) || (out.quotes?.[0] ? `ギルド依頼: ${out.quotes[0].title}` : '') || out.files?.[0]?.name || '', members: c.members, facilitate: c.facilitate, ...(c.check ? { category: 'check' as Category } : {}) })
       const { create: _, ...rest } = out
       out = rest
       put({ ...out, state: 'sending', error: null })
@@ -45,8 +46,10 @@ export async function deliver(api: Api, out: local.Outgoing): Promise<boolean> {
       if (held.length !== out.files.length) throw new ApiError('添付ファイルの中身がこのブラウザに残っていません。編集してファイルを選び直してください', 400, 'files-gone', false)
       files = await toSendFiles(held)
     }
-    if (out.lead) await api.facilitation(out.conv, { action: 'start', text: out.text, token: out.token, ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}) })
-    else await api.post(out.conv, { text: out.text, token: out.token, ...(out.with ? { with: out.with } : {}), ...(out.to ? { to: out.to } : {}), ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}), ...(files.length ? { files } : {}) })
+    // The words and any frozen guild quotation go as one text, the same on every retry.
+    const text = compose(out.text, out.quotes)
+    if (out.lead) await api.facilitation(out.conv, { action: 'start', text, token: out.token, ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}) })
+    else await api.post(out.conv, { text, token: out.token, ...(out.with ? { with: out.with } : {}), ...(out.to ? { to: out.to } : {}), ...(out.re ? { re: out.re } : {}), ...(out.challenges ? { challenges: out.challenges } : {}), ...(out.cites ? { cites: out.cites } : {}), ...(files.length ? { files } : {}) })
     drop(out.token)
     return true
   } catch (e) {

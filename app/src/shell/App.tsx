@@ -30,7 +30,7 @@ function Destination({ dest, search }: { dest: Dest; search: string }) {
     case 'manifest': return <ManifestPage id={dest.id} conv={dest.conv} v={dest.v} />
     case 'manifests': return <ManifestList conv={dest.conv} />
     case 'partner': return <Redirect to={() => openPartner(dest.with)} />
-    case 'start': return <Redirect to={() => startWith(dest.cite, dest.attach)} />
+    case 'start': return <Redirect to={() => startWith(dest.cite, dest.attach, dest.guild)} />
     case 'redirect': return <Redirect to={() => Promise.resolve(dest.to)} />
   }
 }

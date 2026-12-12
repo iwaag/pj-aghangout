@@ -26,7 +26,15 @@ page and the project work without it (the agent simply does not join discussions
 
 ## Notices (お知らせ)
 
-The top page shows, above the partners, the notices that a **signaller** holds for you
+The top page is a head (title, the Ponderer chip, 「＋ 新しい会話」) and a row of icons, one per view: お知らせ,
+対応待ち, 進行中の会話, ワーカーPC, すべての会話, 課題. An icon opens its view below the row, one view at a time; another
+icon switches, the same icon, ✕ or Esc closes it. A view is read when it opens and when you press 「↻ 更新」 (its header
+says how long ago it was read); an open view is re-read every 15 s, except すべての会話, which is not read by a timer.
+Only the small badges on the icons are refreshed every 60 s, and nothing is read while the tab is hidden. The checks
+for this are scripted against the page's stand-in for WFE (Chromium, including a 390 px width); they have not been
+run on WebKit or a phone, with a screen reader, or against another installation.
+
+The お知らせ view shows the notices that a **signaller** holds for you
 (<https://github.com/iwaag/pj-signaller>, its `schedule` service). The page finds that service through WFE's
 service directory (`GET api/services?project=signaller`), reads `GET <schedule url>api/notices`
 (`app/src/notices.ts`) and lists one line per notice: the title (a link, if it is an http(s) address),
@@ -34,6 +42,15 @@ who posted it and when. Without a running signaller `schedule` service, or when 
 is shown (a line in the browser console only). Install signaller in the same installation to see notices
 (for example requests that other projects raise for you). The behaviour is covered by unit tests on the
 reader (`app/test/notices.test.ts`); it has not been reproduced against another installation.
+
+## Citing a guild request
+
+If the installation also runs the guild service of <https://github.com/iwaag/pj-agguild>, a conversation's
+ギルド依頼 panel lists this site's incoming requests, and you can cite one revision in a message to talk it over
+before deciding anything. Citing posts and accepts nothing: at Send the revision is read and frozen into the
+message as a labelled quotation (request id and revision, requester, input file names, sizes and SHA-256, and the
+text), shown as a card with the request's current state. Without the guild service the panel says so and the rest
+of the page is unaffected. Covered by unit tests and the stand-in; not reproduced against another installation.
 
 ## Summon it
 

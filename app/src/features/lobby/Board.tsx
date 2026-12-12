@@ -31,6 +31,11 @@ function Cell({ kind, label, s }: { kind: string; label: string; s: { icon: Icon
   )
 }
 
+// How many open conversations wait for the person (the board's "your turn" mark on its icon).
+export function yourTurn(): number {
+  return (lobby.board.data?.rows ?? []).filter(d => briefOf(d, lobby.views.get(d.id) ?? null, nameOf).human.kind !== 'none').length
+}
+
 export function Board({ person }: { person: string | null }) {
   useStore(version)
   const [open, setOpen] = useState<Set<string>>(() => new Set())

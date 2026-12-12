@@ -6,7 +6,7 @@
 import { ApiError, type ConversationRow, type ConversationView, type Listing, type PersonRequests } from '../../api.ts'
 import { getJson, type Notice } from '../../notices.ts'
 import type { ListState } from '../../reading.ts'
-import { services, Store } from '../../shell/services.ts'
+import { readListing, services, Store } from '../../shell/services.ts'
 import type { GateWorker } from '../../workerGate.ts'
 import { hasWork, reviewsDue } from '../../board.ts'
 
@@ -27,13 +27,24 @@ export const lobby = {
   workers: empty<GateWorker[]>(),
   list: empty<Listing>() as Feed<Listing> & { state?: string },
   signaller: null as string | null,
+  listed: null as number | null, // when the listing (participants, open-challenge count) was last read
 }
 
-export async function readBoard() {
+// The listing again (the challenge count, the partners), with the time it was read.
+export async function readListed() {
+  await readListing()
+  lobby.listed = Date.now()
+  bump()
+}
+
+// `full` false = the badge's small read: the open list only (count and who is awaited by the rows' status);
+// the per-row views are read when the board is open (or was, and a row changed).
+export async function readBoard(full = true) {
   try {
     const l = await services.api.list({ category: 'conversation', state: 'open', limit: 30 })
     lobby.board = { data: { rows: l.conversations, total: l.total }, error: null, at: Date.now() }
     bump()
+    if (!full) return
     // A row's view is read when its list row changed, or when a human review waits on it and its view is
     // five minutes old (a round's own state is not in the list row); otherwise the cached view stays.
     const now = Date.now()

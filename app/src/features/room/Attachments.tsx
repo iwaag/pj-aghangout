@@ -33,6 +33,16 @@ export function CiteTray({ items, remove }: { items: local.Cited[]; remove: (id:
     </span>)}</div>
 }
 
+// Guild requests cited with the next message (agguild p5): each at the revision chosen, frozen at Send.
+export function GuildTray({ items, remove }: { items: local.GuildCited[]; remove: (id: string) => void }) {
+  if (!items.length) return null
+  return <div className="attach-tray cite-tray guild-tray" aria-label="引用するギルド依頼"><span className="to-label">引用:</span>
+    {items.map(a => <span key={a.id} className="attach-chip cite-chip guild-chip" data-id={a.id} data-revision={a.revision}>
+      <span className="attach-open" title="送信時にこの版を読み、発言に引用として固定します。引用しても引き受けにはなりません">ギルド依頼「{a.title}」<span className="attach-ver"> r{a.revision}</span></span>
+      <button type="button" className="x" aria-label={`ギルド依頼 ${a.title} の引用を外す`} onClick={() => remove(a.id)}>✕</button>
+    </span>)}</div>
+}
+
 function Thumb({ file }: { file: File }) {
   const url = useMemo(() => URL.createObjectURL(file), [file])
   useEffect(() => () => URL.revokeObjectURL(url), [url])

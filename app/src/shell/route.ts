@@ -5,6 +5,7 @@
 //                            WFE does not have yet: its setup, created by the first words
 //   ./?with=<ws>[&conv=<id>] a partner's room: their last conversation, else newest, else new
 //   ./?cite=…&attach=…        a new conversation with citations / challenges in its composer
+//   ./?guild=<id>&rev=<n>     a new conversation, Ponderer leading, citing that guild request's revision (agguild p5)
 //   ./?discussion=<id>        an older link to a conversation
 //   ./?cluster[&view=detail]  the long-task dashboard (React, features/tasks/)
 //   ./?challenges, ?challenge=<id>[&trial=][&at=]   every project's challenges (React, features/challenges/)
@@ -17,7 +18,7 @@ export type Dest =
   | { kind: 'lobby' }
   | { kind: 'room'; conv: string; with: string | null; play: boolean }
   | { kind: 'partner'; with: string }
-  | { kind: 'start'; cite: string[]; attach: string[] }
+  | { kind: 'start'; cite: string[]; attach: string[]; guild?: { id: string; rev: number | null } }
   | { kind: 'cluster'; detail: boolean }
   | { kind: 'challenges'; id: string | null; trial: string | null; at: string | null }
   | { kind: 'manifest'; id: string; conv: string | null; v: number | null }
@@ -34,6 +35,8 @@ export const CHALLENGE_ID = /^(?!operations$)[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export function parse(search: string): Dest {
   const q = new URLSearchParams(search)
   if (q.has('cite') || q.has('attach')) return { kind: 'start', cite: q.getAll('cite'), attach: q.getAll('attach') }
+  const g = q.get('guild')
+  if (g) { const rev = Number(q.get('rev')); return { kind: 'start', cite: [], attach: [], guild: { id: g, rev: Number.isInteger(rev) && rev > 0 ? rev : null } } }
   if (q.has('cluster')) return { kind: 'cluster', detail: q.get('view') === 'detail' }
   if (q.has('challenges') || q.get('challenge')) {
     const id = q.get('challenge')

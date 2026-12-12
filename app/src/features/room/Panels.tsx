@@ -18,7 +18,7 @@ import { Progression } from './Progression.tsx'
 import { PENDING_REVIEW, REVIEW_STATE_JA, ReviewAction, roundOf } from './ReviewAction.tsx'
 import { useTrays } from './trays.ts'
 
-export type PanelId = 'progress' | 'requests' | 'work' | 'members' | 'talks' | 'records' | 'details' | 'challenges' | 'braindumps' | 'workflow'
+export type PanelId = 'progress' | 'requests' | 'work' | 'members' | 'talks' | 'records' | 'details' | 'challenges' | 'braindumps' | 'guild' | 'workflow'
 const ROLE_JA: Record<string, string> = { converse: '1対1の応対', discuss: '複数での応対', conduct: '進行', deliver: '作業中のrunへ', await: '結果待ち' }
 
 
@@ -30,6 +30,7 @@ export function PanelTabs({ v, conv, partner, records, panel, toggle }: { v: Con
   const wfs = records.filter(r => !isProgression(r)).length
   const attached = local.attached(conv).length
   const cited = local.cited(conv).length
+  const guilds = local.guildCited(conv).length
   const led = !!v?.conversation.facilitation || !!v?.activities?.length || !!v?.progression?.conductor
   const tab = (id: PanelId, label: string, badge = '') => <button key={id} type="button" className="ag-tab" data-panel={id} aria-pressed={panel === id} aria-controls="ag-panel" onClick={() => toggle(id)}>
     {label}{badge ? <span className="badge">{badge}</span> : null}</button>
@@ -44,6 +45,7 @@ export function PanelTabs({ v, conv, partner, records, panel, toggle }: { v: Con
       {tab('details', '詳細')}
       {tab('challenges', '課題', attached ? `📎${attached}` : '')}
       {tab('braindumps', 'ブレインダンプ', cited ? `📎${cited}` : '')}
+      {tab('guild', 'ギルド依頼', guilds ? `📎${guilds}` : '')}
       {records.length ? tab('workflow', 'ワークフロー', wfs ? String(wfs) : '') : null}
     </nav>
   )
@@ -58,6 +60,7 @@ export interface PanelProps {
   openActions: () => void
   challenges: ReactNode // the shared challenge feature, placed by the room (features/challenges/)
   braindumps: ReactNode
+  guild: ReactNode // the guild requests to cite (agguild p5)
   workflow: ReactNode // the record shown, else the index
 }
 
@@ -66,7 +69,7 @@ export function Panel(p: PanelProps) {
   // The panel's heading receives focus when it opens (its own controls keep it afterwards).
   // (A feature inside that placed the focus itself — a workflow record on its own heading — keeps it.)
   useEffect(() => { if (!box.current?.contains(document.activeElement)) box.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }) }, [p.panel])
-  const title: Record<PanelId, string> = { progress: '進行', requests: '依頼', work: '作業', members: 'メンバー', talks: '会話', records: '記録', details: '詳細', challenges: '課題', braindumps: 'ブレインダンプ', workflow: 'ワークフロー' }
+  const title: Record<PanelId, string> = { progress: '進行', requests: '依頼', work: '作業', members: 'メンバー', talks: '会話', records: '記録', details: '詳細', challenges: '課題', braindumps: 'ブレインダンプ', guild: 'ギルド依頼', workflow: 'ワークフロー' }
   return (
     <aside id="ag-panel" className={`ag-panel ag-panel-${p.panel}`} ref={box} aria-label={title[p.panel]}
       onKeyDown={e => { if (e.key === 'Escape' && !e.nativeEvent.isComposing && !(e.target as HTMLElement).matches('textarea, input')) { e.preventDefault(); p.close() } }}>
@@ -84,6 +87,7 @@ export function Panel(p: PanelProps) {
                     : p.panel === 'details' ? <DetailsPanel {...p} />
                       : p.panel === 'challenges' ? <><p className="small ag-panel-note">課題を探して開き、「この版を発言に添付」で送信欄に付けます。発言から記録するには、その発言の「課題に記録」から。</p>{p.challenges}</>
                         : p.panel === 'braindumps' ? <><p className="small ag-panel-note">引用するブレインダンプを選ぶと、送信欄に付きます。</p>{p.braindumps}</>
+                          : p.panel === 'guild' ? <><p className="small ag-panel-note">引用するギルド依頼を選ぶと、送信欄に付きます。</p>{p.guild}</>
                           : <WorkflowPanelBody {...p} />}
       </div>
     </aside>

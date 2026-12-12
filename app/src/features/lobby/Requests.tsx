@@ -51,7 +51,7 @@ export function Requests({ person }: { person: string | null }) {
       {f.error ? <Feedback phase="stale" retry={() => void readRequests(0)}>{v ? `最新の読み込みに失敗しました（${f.error}）。前回の一覧を表示しています。` : `読み込めませんでした（${f.error}）。再試行します。`}</Feedback> : null}
       {!v ? (f.error ? null : <p className="empty">読み込んでいます…</p>) : <>
         {goneNow.map(([id, x]) => <GoneNote key={id} id={id} x={x} />)}
-        {head.allClear ? <p className="empty rq-clear">いま対応を待っているものはありません。</p> : GROUPS.map(gr => {
+        {head.allClear ? <p className="empty rq-clear"><img className="empty-ic" src={new URL('icons/nav/done.png', document.baseURI).href} alt="" width={48} height={48} />いま対応を待っているものはありません。</p> : GROUPS.map(gr => {
           const items = v.items.filter(gr.of)
           const src = v.sources[gr.id]
           const bad = src && src.state !== 'ok'
