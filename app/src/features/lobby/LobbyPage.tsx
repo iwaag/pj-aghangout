@@ -23,16 +23,17 @@ import { sealChar } from '../../ui.ts'
 import { Feedback, useTitle } from '../../ui/ui.tsx'
 import { isAccepting } from '../../workerGate.ts'
 import { WorkerGates } from '../workers/WorkerGates.tsx'
+import { CatalogView } from './CatalogView.tsx'
 import { Board, yourTurn } from './Board.tsx'
 import { ConversationList } from './ConversationList.tsx'
-import { lobby, readBoard, readList, readListed, readNotices, readRequests, readWorkers, version } from './feeds.ts'
+import { lobby, readBoard, readCatalog, readList, readListed, readNotices, readRequests, readWorkers, version } from './feeds.ts'
 import { Requests } from './Requests.tsx'
 
 const OPEN_POLL_MS = 15_000
 const BADGE_POLL_MS = 60_000
-type View = 'notices' | 'requests' | 'board' | 'workers' | 'all' | 'challenges'
-const VIEWS: View[] = ['notices', 'requests', 'board', 'workers', 'all', 'challenges']
-const TITLE: Record<View, string> = { notices: 'お知らせ', requests: 'あなたの対応待ち', board: '進行中の会話', workers: 'ワーカーPC', all: 'すべての会話', challenges: '課題' }
+type View = 'notices' | 'requests' | 'board' | 'workers' | 'all' | 'catalog' | 'challenges'
+const VIEWS: View[] = ['notices', 'requests', 'board', 'workers', 'all', 'catalog', 'challenges']
+const TITLE: Record<View, string> = { notices: 'お知らせ', requests: 'あなたの対応待ち', board: '進行中の会話', workers: 'ワーカーPC', all: 'すべての会話', catalog: 'カタログ', challenges: '課題' }
 const asView = (v: unknown): View | null => VIEWS.includes(v as View) ? v as View : null
 const icon = (name: string) => new URL(`icons/nav/${name}.png`, document.baseURI).href
 const hasListParams = (q: URLSearchParams) => q.has('list') || q.has('state') || q.has('n')
@@ -90,6 +91,7 @@ export function LobbyPage({ search }: { search: string }) {
       case 'board': return readBoard(true)
       case 'workers': return readWorkers()
       case 'all': return readList(stateRef.current)
+      case 'catalog': return readCatalog()
       case 'challenges': return readListed()
     }
   }
@@ -174,9 +176,10 @@ export function LobbyPage({ search }: { search: string }) {
     { id: 'board', ic: 'talks', label: '進行中の会話', badge: open ? { n: open, turn: turn > 0, sr: `${open}件の進行中${turn ? `、うちあなたの番 ${turn}件` : ''}` } : null },
     { id: 'workers', ic: 'workers', label: 'ワーカーPC', badge: unreachable ? { n: '!', bad: true, sr: 'ワーカーPCに届かないものがあります' } : closedGates ? { n: closedGates, sr: `${closedGates}台のゲートが閉じています` } : null },
     { id: 'all', ic: 'records', label: 'すべての会話', badge: null },
+    { id: 'catalog', ic: 'braindumps', label: 'カタログ', badge: null },
     ...(openChallenges !== null ? [{ id: 'challenges' as const, ic: 'challenges', label: '課題', badge: openChallenges ? { n: openChallenges, sr: `${openChallenges}件の未解決` } : null }] : []),
   ]
-  const readAt: Record<View, number | null> = { notices: lobby.notices.at, requests: lobby.requests.at, board: lobby.board.at, workers: lobby.workers.at, all: lobby.list.at, challenges: lobby.listed }
+  const readAt: Record<View, number | null> = { notices: lobby.notices.at, requests: lobby.requests.at, board: lobby.board.at, workers: lobby.workers.at, all: lobby.list.at, catalog: lobby.catalog.at, challenges: lobby.listed }
 
   return (
     <main className="lobby ag-lobby" ref={box} onScroll={onScroll} onWheel={() => { touched.current = true }} onTouchStart={() => { touched.current = true }} onKeyDown={() => { touched.current = true }}>
@@ -222,6 +225,7 @@ export function LobbyPage({ search }: { search: string }) {
               : <Empty at={lobby.workers.at}>{lobby.workers.error && !lobby.workers.data ? `ワーカーPCの状態を読めませんでした（${lobby.workers.error}）。` : '受付を切り替えられるワーカーPCはありません。'}</Empty>}
           </> : null}
           {view === 'all' ? <ConversationList state={state} moved={moved} /> : null}
+          {view === 'catalog' ? <CatalogView /> : null}
           {view === 'challenges' ? <div className="lobby-challenges" aria-label="課題">
             <span className="small ch-lobby-note">いつか解決したい問題の記録</span>
             <a className="ch-lobby-open" href={href({ challenges: true })}>課題を見る（未解決 {openChallenges ?? 0}件）</a>

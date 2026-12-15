@@ -27,7 +27,7 @@ page and the project work without it (the agent simply does not join discussions
 ## Notices (お知らせ)
 
 The top page is a head (title, the Ponderer chip, 「＋ 新しい会話」) and a row of icons, one per view: お知らせ,
-対応待ち, 進行中の会話, ワーカーPC, すべての会話, 課題. An icon opens its view below the row, one view at a time; another
+対応待ち, 進行中の会話, ワーカーPC, すべての会話, 課題, カタログ. An icon opens its view below the row, one view at a time; another
 icon switches, the same icon, ✕ or Esc closes it. A view is read when it opens and when you press 「↻ 更新」 (its header
 says how long ago it was read); an open view is re-read every 15 s, except すべての会話, which is not read by a timer.
 Only the small badges on the icons are refreshed every 60 s, and nothing is read while the tab is hidden. The checks
@@ -43,6 +43,17 @@ is shown (a line in the browser console only). Install signaller in the same ins
 (for example requests that other projects raise for you). The behaviour is covered by unit tests on the
 reader (`app/test/notices.test.ts`); it has not been reproduced against another installation.
 
+## Catalog (カタログ)
+
+The カタログ view shows the person's catalog of braindumps as WFE serves it (`GET api/catalog`): the latest ten,
+newest first, and a search box over the whole list (path, title, tags and the excerpt WFE sends, which is not
+necessarily the full text; every word must match). An entry opens WFE's Catalog page in a new tab, or starts a
+conversation citing it. 「＋ 新しいブレインダンプ」 opens this page's own editor (Markdown with preview, tags, an
+optional path): it saves drafts through WFE (`POST api/catalog/drafts`, then `PUT api/catalog/drafts/<id>`) and
+「登録する」 registers one (`POST api/catalog/drafts/<id>/register`), which makes one catalog commit in the person's
+name. This is the only thing the page writes to the catalog; it does not edit, archive or remove braindumps. Covered
+by unit tests and the stand-in; not reproduced against another installation.
+
 ## Citing a guild request
 
 If the installation also runs the guild service of <https://github.com/iwaag/pj-agguild>, a conversation's
@@ -54,8 +65,8 @@ of the page is unaffected. Covered by unit tests and the stand-in; not reproduce
 
 ## Summon it
 
-In an agdev installation, add an entry to a summonplan and apply it with `wfe summon apply` (see agdev's
-`workflow_editor/docs/summon.md`):
+In an agdev installation, add an entry to a summonplan and apply it with `agdev core summon apply` (see agdev's
+`core/docs/summon.md`):
 
 ```yaml
 - project: aghangout

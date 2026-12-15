@@ -1,5 +1,5 @@
 // WFE's conversation contract, as this application uses it
-// (agdevworld workflow_editor/docs/conversations.md). Only data handling
+// (agdevworld core/docs/conversations.md). Only data handling
 // lives here: no DOM, no presentation. WFE owns every conversation, message,
 // run and result; this client reads them and posts the person's words.
 
@@ -72,8 +72,11 @@ export interface FileAttachment { kind: 'file'; id: string; bundle: string; conv
 // text changed since (`changed`: its last change) or it was removed.
 export interface BraindumpAttachment { kind: 'braindump'; id: string; commit: string; title: string; sha256: string; changed: { commit: string; at: string; author: string } | null; removed: boolean }
 export type MessageAttachment = ChallengeAttachment | BraindumpAttachment | FileAttachment
+// A draft of the catalog (api/catalog/drafts): the text before it is a braindump; each save is a revision.
+export interface CatalogDraft { id: string; revision: number; text: string; tags: string[]; path?: string; state: 'draft' | 'registered' }
+export interface CatalogTags { braindumps: { tags: string[] }[]; rules: { kind: string; tag?: string; follows?: string }[] }
 // A braindump as WFE's catalog lists it (api/catalog).
-export interface CatalogBraindump { id: string; title: string; excerpt: string }
+export interface CatalogBraindump { id: string; title: string; excerpt: string; updated?: string | null; tags?: string[] }
 // What WFE says about accepting files now and its limits (absent on an older WFE).
 export interface AttachmentFiles { available: boolean; problem: string | null; files: number; fileBytes: number; totalBytes: number; requestBytes: number; nameLength: number }
 export interface SendFile { name: string; base64: string; mime?: string }
@@ -337,6 +340,8 @@ export interface Manifest extends Omit<ManifestSummary, 'draft'> {
   edits: ManifestEdit[]; proposals: ManifestProposal[]; versions: ManifestVersion[]
   closed: { at: string; by: string; version: number } | null
   policy?: { policy: ReviewPolicy; sha256: string; by: string; at: string; revision: number } | null
+  // ensure_notification p2: an open request that the person accept exactly this draft
+  acceptance?: { id: string; revision: number; sha256: string; policySha256: string | null; why: string; by: string; at: string; now: 'open' | 'accepted' | 'superseded' }[]
 }
 // What an address names: a manifest (and version), or a room with several (a link from before p4).
 export type ManifestTarget = { manifest: string; version?: number } | { conversation: string; manifests: string[] }
@@ -374,6 +379,14 @@ export interface Api {
   challenges(q?: { text?: string; project?: string; state?: string; limit?: number }): Promise<ChallengeListing>
   // The catalog's braindumps, to cite (agdev user_catalog p4); null where WFE has no catalog.
   braindumps(): Promise<CatalogBraindump[] | null>
+  // The tags of the person's catalog and the tag rules they adopted (`api/catalog` `braindumps[].tags`, `rules`); null where WFE has no catalog.
+  catalogTags(): Promise<CatalogTags | null>
+  // Writing a braindump (WFE docs/mycatalog.md *Drafts*): the person's name, then a draft kept outside Git, then
+  // its registration as a braindump. `author` is the person as WFE names them (`GET api/person`).
+  person(): Promise<string | null>
+  draftCreate(b: { text: string; tags: string[]; path: string; author: string }): Promise<CatalogDraft>
+  draftSave(id: string, b: { text: string; tags: string[]; path: string; base: number; author: string }): Promise<CatalogDraft>
+  draftRegister(id: string, b: { path?: string; base: number; author: string; reuseArchived?: boolean }): Promise<{ path: string; commit: string; message: string }>
   challenge(id: string, at?: string): Promise<ChallengeRead | null>
   challengeHistory(id: string, trial?: string): Promise<ChallengeRevision[]>
   createChallenge(body: ChallengeFields & { request: string; title: string; body: string }): Promise<ChallengeWrite>
@@ -395,29 +408,46 @@ export interface Api {
   renameManifest(id: string, title: string): Promise<Manifest>
   saveManifest(id: string, body: ManifestSave): Promise<Manifest>
   dismissProposal(id: string, proposal: string): Promise<Manifest>
-  acceptManifest(id: string, base: number, sha256: string, policySha256?: string): Promise<{ version: ManifestVersion; manifest: Manifest }>
+  acceptManifest(id: string, base: number, sha256: string, policySha256: string | null): Promise<{ version: ManifestVersion; manifest: Manifest }>
   manifestVersion(id: string, version: number): Promise<{ text: string; sha256: string; version: number; at: string; by: string; catalog: { commit: string; path: string } } | null>
   manifestRawUrl(id: string, version: number): string
   // What waits for the person across projects (WFE docs/person-requests.md, situation_aware_workflow p2).
   personRequests(maxAge?: number): Promise<PersonRequests>
   // A run question's answer by the run's own route; `ifOpen` refuses when an answer was recorded meanwhile.
   answerRunQuestion(api: string, body: { question: string; text: string; by: string; receipt: string }): Promise<{ duplicate: boolean }>
+  // ensure_notification p3: the checked close of a request registered by hand (done with evidence, or withdrawn with a reason)
+  closeManual(api: string, body: { outcome: 'done' | 'withdrawn'; evidence: string; by: string; receipt: string }): Promise<{ duplicate: boolean; state: string }>
 }
 
 // ---- the person's pending requests (WFE GET api/person/requests) ----------------------
-export type RequestKind = 'review' | 'question' | 'decision'
+export type RequestKind = 'review' | 'question' | 'decision' | 'handoff' | 'manual'
 export interface RequestRun { workspace: string; project: string; workflow: string; run: string; uid: string; seq: number; url: string | null }
 export interface RequestTask { id: string; cycle: number | null; url: string | null; state?: string; via?: string }
+// ensure_notification p1: why the person is needed (WFE shared/assignment.ts)
+export interface RequestAssignment { party: string; basis: string; reason: string; evidence?: string[]; scope?: string; blocks?: string[]; decider: string | null; represented?: string; requester?: string; fault?: string }
 export interface PersonRequest {
-  id: string; kind: RequestKind; source: 'wfe-review' | 'wfe-question' | 'conversation' | 'signaller'
+  id: string; kind: RequestKind | string; source: 'wfe-review' | 'wfe-question' | 'wfe-handoff' | 'conversation' | 'signaller' | 'manual' | string
   text: string; addressee: string; addresseeGiven?: string; from: string | null; since: string | null
   project: string | null; run: RequestRun | null; task: RequestTask | null
-  work: { node: string | null; name: string | null; waits: string; reserved?: { id: string; point?: string; clause?: string; needs?: string; kind?: string }; disposition?: { outcome?: string; reason?: string }; cycle?: unknown }
+  work: { node: string | null; name: string | null; waits: string; reserved?: { id: string; point?: string; clause?: string; needs?: string; kind?: string }; disposition?: { outcome?: string; reason?: string }; cycle?: unknown; affects?: string[] }
   state?: string
-  action: { kind: 'review-page' | 'answer' | 'task-page'; url: string | null; api?: string; question?: string; choices?: { value: string; label: string }[]; room?: { conversation: string; message: number; open: boolean }; actions?: string[] }
+  action: { kind: 'review-page' | 'answer' | 'task-page' | 'run-page' | 'link' | 'service-page' | 'manual-close' | 'none' | string; url: string | null; api?: string; question?: string; choices?: { value: string; label: string }[]; room?: { conversation: string; message: number; open: boolean }; actions?: string[]; native?: { ref: string; revision: string | null; opening?: string | null }; label?: string
+    // ensure_notification p3: a managed service's own page for this same request (e.g. Guild's approval of an intake question)
+    specialized?: { url: string; by: string; label: string | null; native?: { ref: string; revision: string | null; opening: string } } }
+  scope?: string
+  origin?: string
+  assignment?: RequestAssignment | null
+  via?: { delegation: string; parent: string } | null
+  opened?: { at: string; seq: number } | null
+  // ensure_notification p4: a request of another installation (WFE's combined view): acted on at its source, never here
+  remote?: { instance: string; label: string; native: string; opening: number; revision: string; scope: string; state: string; relays?: { delegation: string; parent: string } | null }
 }
-export interface RequestSource { state: 'ok' | 'failed' | 'unavailable'; at: string | null; ageSeconds: number | null; error: string | null; items: number }
-export interface PersonRequests { person: string | null; at: string; complete: boolean; items: PersonRequest[]; sources: Record<string, RequestSource>; excluded: { id: string; reason: string }[] }
+export interface RequestSource { state: 'ok' | 'failed' | 'unavailable' | 'unconfigured'; at: string | null; ageSeconds: number | null; error: string | null; items: number }
+export interface RequestFault { id: string; kind: string; reason: string; run: RequestRun | null; correction: string }
+// ensure_notification p4: a followed installation (WFE `GET api/person/requests/combined`): its read state, kept apart from the local sources
+export interface RequestOrigin { instance: string; label: string; state: 'ok' | 'never' | 'unreachable' | 'incompatible' | 'invalid' | 'refused' | 'revoked' | string; stale: boolean; lastOk: string | null; error: string | null; open: number; suppressed: number; health: { complete: boolean; failed: string[]; at: string | null } | null; inbox: string | null }
+export interface PersonRequests { person: string | null; at: string; complete: boolean; items: PersonRequest[]; sources: Record<string, RequestSource>; excluded: { id: string; reason: string }[]; faults?: RequestFault[]; index?: { cursor: number; collectedAt: string | null; open: number; closed: number; error: string | null } | null
+  combined?: boolean; origins?: Record<string, RequestOrigin>; local?: { complete: boolean; count: number } }
 
 export class HttpApi implements Api {
   readonly base: string
@@ -465,12 +495,21 @@ export class HttpApi implements Api {
   async renameManifest(id: string, title: string): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/title'), { title })).manifest }
   async saveManifest(id: string, body: ManifestSave): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/draft'), body)).manifest }
   async dismissProposal(id: string, proposal: string): Promise<Manifest> { return (await this.write<{ manifest: Manifest }>(this.mf(id, '/dismiss'), { proposal })).manifest }
-  async acceptManifest(id: string, base: number, sha256: string, policySha256?: string) { return await this.write<{ version: ManifestVersion; manifest: Manifest }>(this.mf(id, '/accept'), { base, sha256, ...(policySha256 ? { policySha256 } : {}) }) }
+  // the policy digest shown, or null when none was shown (a policy added since is then refused)
+  async acceptManifest(id: string, base: number, sha256: string, policySha256: string | null) { return await this.write<{ version: ManifestVersion; manifest: Manifest }>(this.mf(id, '/accept'), { base, sha256, policySha256 }) }
   async manifestVersion(id: string, version: number) {
     const r = await this.call<{ text: string; sha256: string; version: number; at: string; by: string; catalog: { commit: string; path: string } }>(this.mf(id, `/versions/${version}?format=json`))
     return r.status === 404 ? null : r.body
   }
+  // ensure_notification p4: the combined view (this installation's requests and every followed installation's, keyed by
+  // origin); an older WFE without it answers 404 and the local view is read instead.
+  private combined: boolean | null = null
   async personRequests(maxAge = 10): Promise<PersonRequests> {
+    if (this.combined !== false) {
+      const c = await this.call<PersonRequests>(`api/person/requests/combined?maxAge=${maxAge}`, {}, 30_000)
+      if (c.status !== 404 && c.body) { this.combined = true; return c.body }
+      this.combined = false
+    }
     const r = await this.call<PersonRequests>(`api/person/requests?maxAge=${maxAge}`, {}, 30_000)
     if (r.status === 404 || !r.body) throw new ApiError('WFE has no api/person/requests (an older release)', 404, null, false)
     return r.body
@@ -478,6 +517,10 @@ export class HttpApi implements Api {
   async answerRunQuestion(api: string, body: { question: string; text: string; by: string; receipt: string }): Promise<{ duplicate: boolean }> {
     const r = await this.write<{ duplicate?: boolean }>(api, { op: 'question.answer', question: body.question, text: body.text, from: body.by, by: body.by, receipt: body.receipt, ifOpen: true })
     return { duplicate: !!r.duplicate }
+  }
+  async closeManual(api: string, body: { outcome: 'done' | 'withdrawn'; evidence: string; by: string; receipt: string }): Promise<{ duplicate: boolean; state: string }> {
+    const r = await this.write<{ duplicate?: boolean; request?: { state: string } }>(api, { op: 'close', ...body })
+    return { duplicate: !!r.duplicate, state: r.request?.state ?? body.outcome }
   }
   manifestRawUrl(id: string, version: number): string { return new URL(this.mf(id, `/versions/${version}`), this.base).href }
   async startReview(review: Review, by: string): Promise<void> { await this.write(`${review.api}/start`, { by, receipt: `hangout:${review.runKey}:${review.id}:start:${Date.now()}` }) }
@@ -528,13 +571,34 @@ export class HttpApi implements Api {
     return this.read(`api/challenges${p.size ? `?${p}` : ''}`, 'challenge route')
   }
   async braindumps(): Promise<CatalogBraindump[] | null> {
-    const r = await this.call<{ configured?: boolean; braindumps?: CatalogBraindump[]; cluster?: { braindumps?: CatalogBraindump[] } | null }>('api/catalog')
+    type RawBraindump = Omit<CatalogBraindump, 'updated'> & { updated?: { at?: string } | string | null }
+    const r = await this.call<{ configured?: boolean; braindumps?: RawBraindump[]; cluster?: { braindumps?: RawBraindump[] } | null }>('api/catalog')
     if (r.status === 404 || !r.body?.configured) return null
     // agdev cluster_building p1: on a child installation the braindumps are the cluster's (the parent's
     // catalog), cited as cluster:<path>.
-    return [...(r.body.braindumps ?? []).map(b => ({ id: b.id, title: b.title, excerpt: b.excerpt })),
-      ...(r.body.cluster?.braindumps ?? []).map(b => ({ id: `cluster:${b.id}`, title: `${b.title}（クラスタ）`, excerpt: b.excerpt }))]
+    // `updated` is the time of the braindump's last commit in the catalog (api/catalog `updated.at`), the only
+    // time WFE gives a braindump; `tags` are its own.
+    const keep = (b: RawBraindump) => ({ updated: typeof b.updated === 'string' ? b.updated : b.updated?.at ?? null, tags: Array.isArray(b.tags) ? b.tags : [] })
+    return [...(r.body.braindumps ?? []).map(b => ({ id: b.id, title: b.title, excerpt: b.excerpt, ...keep(b) })),
+      ...(r.body.cluster?.braindumps ?? []).map(b => ({ id: `cluster:${b.id}`, title: `${b.title}（クラスタ）`, excerpt: b.excerpt, ...keep(b) }))]
   }
+  async catalogTags(): Promise<CatalogTags | null> {
+    const r = await this.call<{ configured?: boolean; braindumps?: { tags?: string[] }[]; rules?: CatalogTags['rules'] }>('api/catalog')
+    if (r.status === 404 || !r.body?.configured) return null
+    return { braindumps: (r.body.braindumps ?? []).map(b => ({ tags: Array.isArray(b.tags) ? b.tags : [] })), rules: Array.isArray(r.body.rules) ? r.body.rules : [] }
+  }
+  async person(): Promise<string | null> {
+    const r = await this.call<{ person?: string }>('api/person')
+    return r.status === 404 ? null : r.body?.person ?? null
+  }
+  private async send<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> {
+    const r = await this.call<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    if (r.status === 404 || !r.body) throw new ApiError((r.body as { error?: string } | null)?.error ?? 'this WFE has no catalog drafts', 404, null, false)
+    return r.body
+  }
+  async draftCreate(b: { text: string; tags: string[]; path: string; author: string }): Promise<CatalogDraft> { return (await this.send<{ draft: CatalogDraft }>('POST', 'api/catalog/drafts', b)).draft }
+  async draftSave(id: string, b: { text: string; tags: string[]; path: string; base: number; author: string }): Promise<CatalogDraft> { return (await this.send<{ draft: CatalogDraft }>('PUT', `api/catalog/drafts/${encodeURIComponent(id)}`, b)).draft }
+  draftRegister(id: string, b: { path?: string; base: number; author: string; reuseArchived?: boolean }) { return this.send<{ path: string; commit: string; message: string }>('POST', `api/catalog/drafts/${encodeURIComponent(id)}/register`, b) }
   async challenge(id: string, at?: string): Promise<ChallengeRead | null> {
     const r = await this.call<ChallengeRead>(`api/challenges/${encodeURIComponent(id)}${at ? `?at=${encodeURIComponent(at)}` : ''}`)
     return r.status === 404 ? null : r.body

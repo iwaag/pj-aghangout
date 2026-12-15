@@ -193,7 +193,7 @@ export function ManifestEditor({ id, conv, onRead }: { id: string; conv: string 
     if (!confirm(`「${m.title}」（${m.id}）を、画面に表示中のこの全文（r${baseRef.current}）で承認しますか？ 承認するとカタログに版として固定されます（タスクはまだ始まりません。この会話の他のマニフェストは変わりません）。`)) return
     setAccepting(true)
     try {
-      const r = await api.acceptManifest(id, baseRef.current, await sha256(t), m.policy?.sha256)
+      const r = await api.acceptManifest(id, baseRef.current, await sha256(t), m.policy?.sha256 ?? null)
       const got = await mf.refresh()
       const v = got?.versions.find(x => x.version === r.version?.version) ?? got?.versions.at(-1)
       say(v ? `承認しました：${v.ref}（sha256 ${v.sha256.slice(0, 12)}…、カタログ ${v.catalog.commit.slice(0, 7)}）。` : '承認しました。', 'ok')
@@ -268,6 +268,8 @@ export function ManifestEditor({ id, conv, onRead }: { id: string; conv: string 
         })}</div>
       </details>
       <div className="mf-foot">
+        {(m.acceptance ?? []).filter(q => q.now === 'open').map(q => <p key={q.id} className="mf-asked small">
+          <strong>承認を依頼されています</strong>（r{q.revision}、{q.by}）: {q.why}{q.revision !== base ? ` — 依頼後に草稿が r${base} へ変わったため、依頼は無効です` : ''}</p>)}
         {pol ? <PolicyBlock p={pol} note={m.policy && !done ? '承認すると、この内容とあわせて固定されます' : `v${m.versions.at(-1)?.version ?? '?'} の取り決め${m.versions.at(-1)?.reviewPolicy?.basis === 'bound' ? '（承認済みの条文に後から結び付け）' : ''}`} /> : null}
         <button type="button" className="mf-accept" disabled={!ready || accepting || done} aria-busy={accepting} title={ready ? '' : '保存が済むと承認できます'} onClick={() => void accept()}>
           {accepting ? '記録しています…' : done ? `承認済み（v${m.versions.at(-1)!.version}）` : `この内容（r${base}）で承認する`}</button>

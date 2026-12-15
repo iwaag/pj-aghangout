@@ -3,7 +3,7 @@
 // (rows, and the small `?since=` view of a row with something going on), あなたの対応待ち, お知らせ, the
 // workers and the full conversation list for the list's place. Every feed keeps its last good data and
 // its error; `version` announces any arrival. Nothing here is a recorded fact of the browser's own.
-import { ApiError, type ConversationRow, type ConversationView, type Listing, type PersonRequests } from '../../api.ts'
+import { ApiError, type CatalogBraindump, type ConversationRow, type ConversationView, type Listing, type PersonRequests } from '../../api.ts'
 import { getJson, type Notice } from '../../notices.ts'
 import type { ListState } from '../../reading.ts'
 import { readListing, services, Store } from '../../shell/services.ts'
@@ -25,6 +25,7 @@ export const lobby = {
   requests: empty<PersonRequests>(),
   notices: empty<Notice[]>(),
   workers: empty<GateWorker[]>(),
+  catalog: empty<CatalogBraindump[] | 'none'>(),
   list: empty<Listing>() as Feed<Listing> & { state?: string },
   signaller: null as string | null,
   listed: null as number | null, // when the listing (participants, open-challenge count) was last read
@@ -114,5 +115,12 @@ export async function readList(s: ListState) {
     if (g !== listGen) return
     lobby.list = { data, error: null, at: Date.now(), state: key }
   } catch (e) { if (g !== listGen) return; lobby.list = { ...lobby.list, error: msg(e) } }
+  bump()
+}
+
+// The catalog's braindumps for the カタログ view: the whole list is read (the search covers all of it), the
+// view shows the latest few. 'none' = this WFE has no catalog.
+export async function readCatalog() {
+  try { lobby.catalog = { data: (await services.api.braindumps()) ?? 'none', error: null, at: Date.now() } } catch (e) { lobby.catalog = { ...lobby.catalog, error: msg(e) } }
   bump()
 }

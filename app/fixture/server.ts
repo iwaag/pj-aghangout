@@ -103,10 +103,14 @@ const participants = [
   P('ponderer', { projectName: 'ponderer (discussions)', converse: null, discuss: null, kind: 'facilitator', workflow: 'conduct' }),
 ]
 // The catalog's braindumps (refactor_aghangout p3): GET /wfe/api/catalog; a message's `cites` are pinned to this commit.
-const CATALOG = [
-  { id: 'episodes/agdev', title: 'agdev の基幹ワークフロー（fixture）', excerpt: '人間の願望や好み、思考を braindump という自由形式で記述し、workflow で実現する。' },
-  { id: 'episodes/hangout', title: '会話から記録へ、そして戻る（fixture）', excerpt: '会話で読んだ記録の版を添付し、元の発言に戻れるようにしたい。' },
+const CATALOG: { id: string; title: string; excerpt: string; updated: { at: string } | null; tags: string[] }[] = [
+  { id: 'episodes/agdev', title: 'agdev の基幹ワークフロー（fixture）', excerpt: '人間の願望や好み、思考を braindump という自由形式で記述し、workflow で実現する。', updated: { at: '2026-11-20T22:33:42+09:00' }, tags: ['public'] },
+  { id: 'episodes/hangout', title: '会話から記録へ、そして戻る（fixture）', excerpt: '会話で読んだ記録の版を添付し、元の発言に戻れるようにしたい。', updated: { at: '2026-12-02T10:00:00+09:00' }, tags: ['public', 'todo'] },
+  ...Array.from({ length: 12 }, (_, i) => ({ id: `episodes/fx-${String(i + 1).padStart(2, '0')}`, title: `fixture の覚え書き ${i + 1}`, excerpt: i === 4 ? '夜ふかしと朝の光についての長めの考え。pineapple のことも少し。' : `fixture の本文の抜粋 ${i + 1}。`, updated: { at: `2026-12-${String(i + 3).padStart(2, '0')}T09:00:00+09:00` }, tags: i % 3 === 0 ? ['style'] : [] })),
 ]
+const drafts = new Map<string, { id: string; revision: number; text: string; tags: string[]; path?: string | undefined; state: 'draft' | 'registered' }>()
+const draftLog: { op: string; id: string; author: string }[] = []
+let draftFail = 0
 const CATALOG_COMMIT = 'c47a1b0e5d9f00112233445566778899aabbccdd'
 const project = (p: string) => participants.find(x => x.participant === p && x.kind === 'project')
 const convs = new Map<string, Conv>()
@@ -818,7 +822,44 @@ createServer(async (req, res) => {
     if (method !== 'GET' && req.headers.origin && req.headers.origin !== origin(req)) return send(res, 403, { error: `origin "${req.headers.origin}" may not write` })
     return challengeRoute(req, res, url, () => body(req), send)
   }
-  if (url.pathname === '/wfe/api/catalog' && method === 'GET') return send(res, 200, { configured: true, braindumps: CATALOG })
+  // Writing a braindump (catalog drafts): the person's name, a draft with revisions, registration into CATALOG (newest first by `updated`).
+  if (url.pathname === '/wfe/api/person' && method === 'GET') return send(res, 200, { person: 'iwaag' })
+  if (url.pathname.startsWith('/wfe/api/catalog/drafts')) {
+    const [, , , , , did, sub] = url.pathname.split('/')
+    if (method !== 'GET' && req.headers.origin && req.headers.origin !== origin(req)) return send(res, 403, { error: `origin "${req.headers.origin}" may not write` })
+    const b = method === 'GET' ? {} : await body(req)
+    if (!b.author && method !== 'GET') return send(res, 400, { error: 'a draft needs its writer (author)' })
+    const tagsOf = (t: unknown) => Array.isArray(t) ? [...new Set(t.map(String))] : []
+    const okPath = (p: unknown) => p === undefined || p === '' || /^[a-z0-9][a-z0-9_.-]*(\/[a-z0-9][a-z0-9_.-]*)*$/.test(String(p))
+    if (!did && method === 'POST') {
+      if (!okPath(b.path)) return send(res, 400, { error: `"${b.path}" is not a braindump path: folder names of lower-case letters, digits, "-", "_" and "."` })
+      if (draftFail > 0) { draftFail--; return send(res, 503, { error: 'drafts are unavailable: the share is not mounted (fixture)' }) }
+      const d = { id: `d-fx-${drafts.size + 1}`, revision: 1, text: String(b.text ?? ''), tags: tagsOf(b.tags), path: b.path ? String(b.path) : undefined, state: 'draft' as const }
+      drafts.set(d.id, d); draftLog.push({ op: 'create', id: d.id, author: String(b.author) })
+      return send(res, 201, { ok: true, draft: d })
+    }
+    const d = drafts.get(String(did))
+    if (!d) return send(res, 404, { error: `no draft ${did}` })
+    if (!sub && method === 'PUT') {
+      if (b.base !== d.revision) return send(res, 409, { error: `draft ${d.id} was saved by someone after revision ${b.base}; it is at ${d.revision}`, detail: { code: 'stale', revision: d.revision } })
+      if (!okPath(b.path)) return send(res, 400, { error: `"${b.path}" is not a braindump path` })
+      Object.assign(d, { text: String(b.text ?? ''), tags: tagsOf(b.tags), path: b.path ? String(b.path) : undefined, revision: d.revision + 1 })
+      draftLog.push({ op: 'save', id: d.id, author: String(b.author) })
+      return send(res, 200, { ok: true, draft: d, changed: true })
+    }
+    if (sub === 'register' && method === 'POST') {
+      const title = (d.text.split('\n').find(l => l.trim()) ?? 'untitled').replace(/^#+\s*/, '').trim()
+      const path = String(b.path || d.path || `episodes/${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note'}-${CATALOG.length + 1}`)
+      if (CATALOG.some(x => x.id === path)) return send(res, 409, { error: `the path ${path} is taken by a braindump of the catalog`, detail: { code: 'taken' } })
+      const commit = `fx${String(CATALOG.length + 1).padStart(38, '0')}`
+      CATALOG.push({ id: path, title, excerpt: d.text.slice(0, 160), updated: { at: new Date().toISOString() }, tags: d.tags })
+      d.state = 'registered'; draftLog.push({ op: 'register', id: d.id, author: String(b.author) })
+      return send(res, 200, { ok: true, path, commit, message: `Registered braindump ${path}` })
+    }
+    return send(res, 404, { error: 'not in the fixture' })
+  }
+  if (url.pathname === '/fixture/drafts') { if (method === 'POST') draftFail = Number((await body(req)).fail ?? 0); return send(res, 200, { drafts: [...drafts.values()], log: draftLog }) }
+  if (url.pathname === '/wfe/api/catalog' && method === 'GET') return send(res, 200, { configured: true, braindumps: CATALOG, rules: [{ id: 'private-never-publish', kind: 'tag', follows: 'never-publish', tag: 'private' }, { id: 'public-suggest-publish', kind: 'tag', follows: 'suggest-publish', tag: 'public' }] })
   // Manifests (refactor_aghangout p3): fixture/manifests.ts; POST /fixture/manifests controls it.
   if (url.pathname === '/fixture/manifests') return send(res, 200, manifestControl(method === 'POST' ? await body(req) : {}))
   if (url.pathname.startsWith('/wfe/api/manifests') || /^\/wfe\/api\/conversations\/[^/]+\/manifests$/.test(url.pathname)) {

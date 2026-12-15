@@ -10,6 +10,7 @@ import { ManifestList } from '../features/manifests/ManifestList.tsx'
 import { ManifestPage } from '../features/manifests/ManifestPage.tsx'
 import { openPartner, startWith } from './redirects.ts'
 import { ChallengesPage } from '../features/challenges/ChallengesPage.tsx'
+import { NewBraindump } from '../features/catalog/NewBraindump.tsx'
 import * as nav from './nav.ts'
 import { keyOf, parse, type Dest } from './route.ts'
 
@@ -25,6 +26,7 @@ function Destination({ dest, search }: { dest: Dest; search: string }) {
   switch (dest.kind) {
     case 'lobby': return <LobbyPage search={search} />
     case 'room': return <RoomRoute conv={dest.conv} with={dest.with} play={dest.play} />
+    case 'braindump-new': return <NewBraindump />
     case 'cluster': return <Dashboard detail={dest.detail} />
     case 'challenges': return <ChallengesPage id={dest.id} trial={dest.trial} at={dest.at} />
     case 'manifest': return <ManifestPage id={dest.id} conv={dest.conv} v={dest.v} />

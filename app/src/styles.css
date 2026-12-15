@@ -756,3 +756,35 @@ button:disabled { cursor: default; opacity: 0.45; }
 .gq-now { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
 .gq-excerpt { margin: 0.3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gq-inputs { margin: 0.2rem 0; padding-left: 1.1rem; font-size: 0.75rem; overflow-wrap: anywhere; }
+
+/* The カタログ view of the top page (catalog.ts): search, a button to WFE's Catalog page, the latest braindumps. */
+.cat-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.4rem; }
+.cat-new { white-space: nowrap; text-decoration: none; }
+.cat-list { list-style: none; margin: 0; padding: 0; }
+.cat-item { border: 1px solid rgba(127, 176, 216, 0.45); border-radius: 8px; padding: 0.5rem 0.6rem; margin: 0.5rem 0; }
+.cat-when { margin-left: auto; font-size: 0.75rem; color: var(--dim); }
+.cat-item .cite-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.cat-tags { color: var(--dim); margin: 0.2rem 0; }
+.cat-actions { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.85rem; }
+.bd-new { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+/* Standalone, the body does not scroll (overflow hidden), so the page is its own scroll container. */
+.bd-standalone { height: 100%; max-width: none; overflow-y: auto; box-sizing: border-box; }
+.bd-standalone > * { max-width: 64rem; margin-left: auto; margin-right: auto; }
+.bd-embedded { padding: 0.2rem 0 1rem; }
+.bd-title { margin: 0.2rem 0 0.5rem; font-size: 1.15rem; }
+.bd-preview { min-width: 0; overflow-wrap: anywhere; }
+.bd-field textarea { width: 100%; box-sizing: border-box; }
+.bd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 720px) { .bd-cols { grid-template-columns: 1fr; } }
+.bd-field { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
+.bd-field textarea, .bd-field input { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
+.bd-field textarea { min-height: 18rem; resize: vertical; }
+.bd-preview { border: 1px solid var(--ag-line, #8884); border-radius: 6px; padding: .5rem 1rem; overflow: auto; max-height: 28rem; }
+.bd-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+@media (max-width: 720px) { .bd-meta { grid-template-columns: 1fr; } }
+.bd-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
+.bd-actions a.ag-btn { text-decoration: none; }
+
+.bd-tagchips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.bd-tagchip { cursor: pointer; font-family: inherit; min-height: 2rem; }
+.bd-tagmeanings { margin: .25rem 0 0; padding-left: 1.2rem; opacity: .85; }

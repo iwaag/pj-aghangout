@@ -12,7 +12,7 @@ What you can see:
 - `README.md` — what the application is, its commands, files, connection
   and deployment. `app/` is the application.
 - WFE's conversation contract: `docs/conversations.md` of the installed WFE
-  release (`wfe version` prints the release folder), `wfe conversation
+  release (`agdev core version` prints the release folder), `agdev core conversation
   help`, and the live API on the agdev origin (`/wfe/api/conversations`).
   One-to-one, group and facilitated rooms are one kind of conversation
   there (challenge p2); the room is `src/features/room/` (`devdocs/design.md`

@@ -155,3 +155,10 @@ export const setSetup = (conv: string, s: Setup | null) => write(`setup.${conv}`
 export interface ManifestEdit { text: string; base: number; baseText: string; at: string }
 export const manifestEdit = (id: string): ManifestEdit | null => read<ManifestEdit | null>(`manifest.${id}`, null)
 export const setManifestEdit = (id: string, e: ManifestEdit | null) => write(`manifest.${id}`, e)
+
+// ---- a braindump being written (features/catalog/) ---------------------------------
+// The text, tags and path on the screen and the WFE draft they were saved to (its revision), kept so a reload
+// or a failed save loses nothing. Cleared when the braindump is registered.
+export interface NewBraindump { text: string; tags: string; path: string; draft: { id: string; revision: number } | null }
+export const newBraindump = (): NewBraindump | null => read<NewBraindump | null>('braindump.new', null)
+export const setNewBraindump = (b: NewBraindump | null) => write('braindump.new', b)

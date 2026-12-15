@@ -11,20 +11,29 @@
 // - a decision opens the signaller task's page.
 // Before an answer is sent the list is read again; a request resolved elsewhere says what happened and
 // keeps the typed words for copying or editing.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, newToken, type PersonRequest } from '../../api.ts'
 import * as local from '../../local.ts'
-import { headOf, KIND_JA, rowOf, type Row } from '../../requests.ts'
+import { headOf, kindJa, ORIGIN_STATE_JA, rowOf, sourceJa, type Row } from '../../requests.ts'
 import { services, Store, useStore } from '../../shell/services.ts'
 import { Feedback } from '../../ui/ui.tsx'
 import { deliver, put } from '../room/outbox.ts'
 import { ReviewAction } from '../room/ReviewAction.tsx'
 import { lobby, readRequests, version } from './feeds.ts'
 
-const GROUPS: { id: string; title: string; of: (r: PersonRequest) => boolean }[] = [
-  { id: 'runs', title: 'WFEのrun', of: r => r.source === 'wfe-review' || r.source === 'wfe-question' },
+const KNOWN = new Set(['wfe-review', 'wfe-question', 'wfe-handoff', 'conversation', 'signaller', 'manual', 'service', 'peer'])
+// ensure_notification p3: `scopes` names the reader scopes whose failure is said in the group (default: its id)
+const GROUPS: { id: string; title: string; of: (r: PersonRequest) => boolean; scopes?: (k: string) => boolean }[] = [
+  { id: 'workers', title: 'ワーカーのログイン', of: r => r.scope === 'workers' },
+  { id: 'runs', title: 'WFEのrun', of: r => (r.source === 'wfe-review' || r.source === 'wfe-question' || r.source === 'wfe-handoff') && r.scope !== 'workers' },
   { id: 'conversations', title: '会話', of: r => r.source === 'conversation' },
   { id: 'signaller', title: '長期タスク（signaller）', of: r => r.source === 'signaller' },
+  { id: 'manual', title: '手動で登録された依頼', of: r => r.source === 'manual' },
+  { id: 'service', title: 'サービス（ギルド・expo・バックアップなど）', of: r => r.source === 'service', scopes: k => k.startsWith('service.') },
+  // ensure_notification p4: other installations' requests (WFE's combined view), acted on at their source
+  { id: 'remote', title: '別の環境', of: r => r.source === 'peer' || !!r.remote },
+  // ensure_notification p1: a source this page does not know yet is still listed (same IDs as the badge)
+  { id: 'other', title: 'その他', of: r => !KNOWN.has(r.source) },
 ]
 type Said = { phase: 'pending' | 'ok' | 'bad'; text: string; at: number; retry?: boolean }
 // What happened to a request the person acted on, kept after its row is gone (two minutes, or until dismissed).
@@ -32,6 +41,9 @@ type Gone = { label: string; text: string; bad: boolean; at: number; words: stri
 const said = new Store<Record<string, Said>>({})
 const gone = new Store<Record<string, Gone>>({})
 const setIn = <T,>(s: Store<Record<string, T>>, k: string, v: T | null) => { const { [k]: _, ...rest } = s.get(); s.set(v ? { ...rest, [k]: v } : rest) }
+// ensure_notification p4: a link from another installation's list focuses one request here (`?view=requests&focus=<id>&opening=<n>`)
+const focusOf = (() => { try { const q = new URLSearchParams(location.search); const id = q.get('focus'); return id ? { id, opening: q.get('opening') } : null } catch { return null } })()
+let lastFocusRead = 0
 
 export function Requests({ person }: { person: string | null }) {
   useStore(version)
@@ -42,6 +54,18 @@ export function Requests({ person }: { person: string | null }) {
   const listed = new Set(v?.items.map(i => i.id) ?? [])
   const goneNow = Object.entries(g).filter(([id, x]) => !listed.has(id) && (x.words || Date.now() - x.at < 120_000))
   const now = Date.now()
+  // Back from acting on another page (a review page, a service, another installation): a fresh list
+  useEffect(() => {
+    const onFocus = () => { if (Date.now() - lastFocusRead > 5_000) { lastFocusRead = Date.now(); void readRequests(0) } }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+  const focused = focusOf && v ? v.items.find(i => i.id === focusOf.id) ?? null : null
+  useEffect(() => { if (focused) document.querySelector(`[data-request="${CSS.escape(focused.id)}"]`)?.scrollIntoView({ block: 'center' }) }, [focused?.id])
+  const focusNote = !focusOf || !v ? null
+    : !focused ? (v.complete ? `リンク先の依頼（${focusOf.id}）は、この環境ではもう待っていません（対応済み・取り下げ・差し替え）。` : `リンク先の依頼（${focusOf.id}）は一覧にありません。一覧が不完全なため、まだ確かめられません。`)
+    : focusOf.opening && focused.opened && String(focused.opened.seq) !== focusOf.opening ? `リンク先の依頼は差し替えられています（開始 ${focusOf.opening} → ${focused.opened.seq}）。いまの内容を確かめてから対応してください。` : null
+  const originProblems = Object.values(v?.origins ?? {}).filter(o => o.state !== 'ok' || o.stale || (o.health && !o.health.complete))
   return (
     <section className="requests" aria-labelledby="requests-heading">
       <div className="rq-head">
@@ -51,10 +75,18 @@ export function Requests({ person }: { person: string | null }) {
       {f.error ? <Feedback phase="stale" retry={() => void readRequests(0)}>{v ? `最新の読み込みに失敗しました（${f.error}）。前回の一覧を表示しています。` : `読み込めませんでした（${f.error}）。再試行します。`}</Feedback> : null}
       {!v ? (f.error ? null : <p className="empty">読み込んでいます…</p>) : <>
         {goneNow.map(([id, x]) => <GoneNote key={id} id={id} x={x} />)}
+        {focusNote ? <div className="rq-note" role="status" data-focus={focusOf?.id}><p>{focusNote}</p></div> : null}
+        {v.faults?.length ? <div className="rq-group rq-faults" data-source="faults" role="alert">
+          <h3 className="rq-group-head">宛先の誤りで届いていない可能性があるもの<span className="ag-muted"> {v.faults.length}件</span></h3>
+          <p className="small">エージェント宛てとして記録されているため、ここに依頼として出せません。システム側で宛先を確認・修正します（あなたの操作は不要です）。</p>
+          <ul className="rq-list">{v.faults.map(x => <li key={x.id} className="rq-row rq-fault" data-fault={x.id}><p className="rq-text">{x.reason}</p>{x.run?.url ? <a className="rq-where" href={x.run.url} target="_blank" rel="noopener">{x.run.project}/{x.run.workflow}/{x.run.run}</a> : null}</li>)}</ul>
+        </div> : null}
         {head.allClear ? <p className="empty rq-clear"><img className="empty-ic" src={new URL('icons/nav/done.png', document.baseURI).href} alt="" width={48} height={48} />いま対応を待っているものはありません。</p> : GROUPS.map(gr => {
           const items = v.items.filter(gr.of)
-          const src = v.sources[gr.id]
-          const bad = src && src.state !== 'ok'
+          const badScopes = Object.entries(v.sources).filter(([k, s]) => (gr.scopes ? gr.scopes(k) : k === gr.id) && s.state !== 'ok' && s.state !== 'unconfigured')
+          const originBad = gr.id === 'remote' ? originProblems.map(o => `${o.label}: ${o.state !== 'ok' ? `${ORIGIN_STATE_JA[o.state] ?? o.state}${o.error ? `（${o.error}）` : ''}` : o.stale ? `最後に読めたのは ${o.lastOk ?? '不明'}` : `その環境の一部の情報源（${o.health?.failed.join('、')}）`}`) : []
+          const bad = badScopes.length > 0 || originBad.length > 0
+          const src = { error: [...badScopes.map(([k, s]) => `${sourceJa(k)}: ${s.error ?? s.state}`), ...originBad].join('、'), state: 'failed' }
           if (!items.length && !bad) return null
           return (
             <div key={gr.id} className="rq-group" data-source={gr.id}>
@@ -89,9 +121,9 @@ function GoneNote({ id, x }: { id: string; x: Gone }) {
 function RequestRow({ r, x, person }: { r: PersonRequest; x: Row; person: string | null }) {
   const long = x.text.length > 360
   return (
-    <li className={`rq-row rq-${x.kind}`} data-request={r.id} data-kind={x.kind}>
+    <li className={`rq-row rq-${x.kind}${focusOf?.id === r.id ? ' rq-focus' : ''}`} data-request={r.id} data-kind={x.kind} data-origin={r.remote?.instance}>
       <div className="rq-top">
-        <span className={`rq-kind rq-k-${x.kind}`}>{KIND_JA[x.kind]}</span>
+        <span className={`rq-kind rq-k-${x.kind}`}>{kindJa(x.kind)}</span>
         {long ? <details className="rq-text"><summary>{x.text.slice(0, 360)}…</summary><div className="rq-full">{x.text}</div></details> : <p className="rq-text">{x.text}</p>}
       </div>
       <div className="rq-meta">
@@ -99,17 +131,32 @@ function RequestRow({ r, x, person }: { r: PersonRequest; x: Row; person: string
         {x.waited ? <span className="rq-waited">{x.waited}から待っています</span> : null}
       </div>
       <div className="rq-work"><span className="rq-lab">待っている作業</span>{x.work}{x.reserved ? <div className="rq-reserved">{x.reserved}</div> : null}</div>
+      {x.why ? <div className="rq-work rq-why"><span className="rq-lab">あなたが必要な理由</span>{x.why}</div> : null}
+      {x.origin ? <div className="rq-work rq-origin"><span className="rq-lab">出所</span>{x.origin}</div> : null}
       <Action r={r} x={x} person={person} />
+      {x.also ? <div className="rq-action rq-also"><a className="ag-btn ag-btn-quiet ag-btn-small" href={x.also.url} target="_blank" rel="noopener" data-also={r.id}>{x.also.label} ↗</a></div> : null}
     </li>
   )
 }
 
 function Action({ r, x, person }: { r: PersonRequest; x: Row; person: string | null }) {
   const a = x.action
+  // ensure_notification p4: dispatched before every local handler: a remote ID never reaches this installation's routes
+  if (a.kind === 'remote') return (
+    <div className="rq-action rq-remote">
+      {a.url ? <a className="ag-btn ag-btn-secondary ag-btn-small rq-go" href={a.url} target="_blank" rel="noopener" data-remote={r.id}>{a.label} ↗</a> : null}
+      <p className="small rq-hint">{a.hint}</p>
+    </div>)
   if (a.kind === 'review') {
     const id = r.id.split('/').at(-1)!
     return <div className="rq-action"><ReviewAction round={{ runKey: r.run ? `${r.run.workflow}/${r.run.run}` : r.id, id, state: r.state ?? 'awaiting', page: r.action.url, api: r.action.api ?? null }} by={person} done={() => void readRequests(0)} label={a.label} /></div>
   }
+  if (a.kind === 'link') return (
+    <div className="rq-action">
+      {a.url ? <a className="ag-btn ag-btn-secondary ag-btn-small rq-go" href={a.url} target="_blank" rel="noopener" data-link={r.id}>{a.label} ↗</a> : null}
+      {a.hint ? <p className="small rq-hint">{a.hint}</p> : null}
+    </div>)
+  if (a.kind === 'manual') return <ManualClose r={r} a={a} person={person} />
   if (a.kind === 'decision') return (
     <div className="rq-action">
       {a.url ? <a className="ag-btn ag-btn-secondary ag-btn-small rq-go" href={a.url} target="_blank" rel="noopener" data-decision={r.id}>{a.label} ↗</a> : <span className="rq-go">タスクの画面がありません</span>}
@@ -186,4 +233,41 @@ function Answer({ r, choices, room, person }: { r: PersonRequest; choices: { val
       {s ? <Feedback phase={s.phase} retry={s.retry ? () => void answer(last.current || text) : undefined}>{s.text}</Feedback> : null}
     </div>
   )
+}
+
+// ensure_notification p3: a request registered by hand is closed here through WFE's checked close: Done needs what shows
+// it done (no secret: a reference, not a key), Withdraw needs the reason. It is for work the person can attest; a
+// decision someone needs an answer to is a run question or review, answered there, never a Done here.
+function ManualClose({ r, a, person }: { r: PersonRequest; a: Extract<Row['action'], { kind: 'manual' }>; person: string | null }) {
+  const key = `request:${r.id}:evidence`
+  const [text, setText] = useState(() => local.draft(key) ?? '')
+  const [busy, setBusy] = useState(false)
+  const [s, setS] = useState<Said | null>(null)
+  const receipt = useRef(newToken())
+  const close = async (outcome: 'done' | 'withdrawn') => {
+    const evidence = text.trim()
+    if (!evidence) { setS({ phase: 'bad', text: outcome === 'done' ? '完了を示すもの（確認した結果、記録の場所など。鍵や秘密そのものは書かない）を書いてください。' : '取り下げる理由を書いてください。', at: Date.now() }); return }
+    setBusy(true); setS({ phase: 'pending', text: '記録しています…', at: Date.now() })
+    try {
+      const out = await services.api.closeManual(a.api, { outcome, evidence, by: person ?? 'person', receipt: `hangout:manual:${r.id}:${receipt.current}` })
+      local.setDraft(key, '')
+      setIn(gone, r.id, { label: r.text.slice(0, 60), text: out.duplicate ? 'すでに記録されていました。' : outcome === 'done' ? '完了として記録しました。' : '取り下げとして記録しました。', bad: false, at: Date.now(), words: null })
+      void readRequests(0)
+    } catch (e) {
+      const err = e as ApiError
+      if (err.code === 'request-closed') { setIn(gone, r.id, { label: r.text.slice(0, 60), text: `ほかの場所で閉じられていました（${err.message}）。`, bad: false, at: Date.now(), words: null }); void readRequests(0) }
+      else setS({ phase: 'bad', text: `記録できませんでした（${err.message}）。`, at: Date.now(), retry: true })
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="rq-action rq-manual">
+      {a.url ? <a className="ag-btn ag-btn-secondary ag-btn-small rq-go" href={a.url} target="_blank" rel="noopener" data-link={r.id}>対応する画面を開く ↗</a> : null}
+      {a.doneWhen ? <p className="small rq-hint">完了の条件：{a.doneWhen}</p> : <p className="small rq-hint">書かれた作業をしたら、完了を示すものを書いて記録します。判断の回答が必要なものはここでは完了にしません。</p>}
+      <textarea className="rq-input" rows={2} aria-label="完了を示すもの、または取り下げの理由" placeholder="完了を示すもの（確認結果・記録の場所）／取り下げの理由" value={text} onChange={e => { setText(e.target.value); local.setDraft(key, e.target.value) }} />
+      <div className="rq-buttons">
+        <button type="button" className="ag-btn ag-btn-primary ag-btn-small" disabled={busy || !text.trim()} aria-busy={busy} onClick={() => void close('done')}>完了を記録</button>
+        <button type="button" className="ag-btn ag-btn-quiet ag-btn-small" disabled={busy || !text.trim()} onClick={() => void close('withdrawn')}>取り下げる</button>
+      </div>
+      {s ? <Feedback phase={s.phase} retry={s.retry ? () => setS(null) : undefined}>{s.text}</Feedback> : null}
+    </div>)
 }

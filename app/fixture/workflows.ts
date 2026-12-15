@@ -16,7 +16,7 @@
 //     and a version never captured (unavailable);
 //   - a layout-only edit.
 // The embeddable renderer is WFE's: AGHANGOUT_WFE_EMBED names its built file
-// (agdevworld workflow_editor/dist/embed/graph.js); without it, or after
+// (agdevworld core/dist/embed/graph.js); without it, or after
 // POST /fixture/embed {off: true}, it is missing and the page must fall back
 // to text.
 

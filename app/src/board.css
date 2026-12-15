@@ -107,6 +107,7 @@
 .rq-route, .rq-hint { color: var(--dim); margin: 0; }
 .rq-note { margin: 0; font-size: 0.85rem; }
 .rq-note.bad { color: #b91c1c; }
+.rq-row.rq-focus { outline: 2px solid var(--ag-accent, #2563eb); outline-offset: 2px; }
 .rq-gone { margin: 0 0 0.4rem; }
 
 /* refactor_aghangout p2: あなたの対応待ち grouped by source; a request resolved elsewhere keeps the typed words. */
