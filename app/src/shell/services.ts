@@ -19,7 +19,15 @@ export const services = {
   api: null as unknown as Api,
   home: '/wfe/',
   release: null as string | null,
+  gallery: null as string | null,
   listing: new Store<ListingState>({ listing: null, error: null, openChallenges: null }),
+}
+
+// The gallery (project `gallery`, a LAN view of the curator's assets) is a
+// project service on port 8811 of the host serving this page; `config.json`
+// may name `galleryUrl` instead.
+export function galleryUrl(): string {
+  return services.gallery ?? `${location.protocol}//${location.hostname}:8811/`
 }
 
 export async function readListing() {
@@ -45,5 +53,9 @@ export async function startServices() {
   const base = await apiBase()
   services.api = new HttpApi(base)
   services.home = base
+  try {
+    const c = await (await fetch(new URL('config.json', location.href), { cache: 'no-store' })).json() as { galleryUrl?: unknown }
+    if (typeof c.galleryUrl === 'string' && c.galleryUrl) services.gallery = new URL(c.galleryUrl, location.href).toString()
+  } catch { /* default */ }
   await Promise.all([readRelease(), readListing()])
 }

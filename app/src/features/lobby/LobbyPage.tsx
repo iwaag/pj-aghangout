@@ -17,7 +17,7 @@ import { headOf } from '../../requests.ts'
 import { openPartner } from '../../shell/redirects.ts'
 import * as nav from '../../shell/nav.ts'
 import { href } from '../../shell/route.ts'
-import { readListing, services, useStore } from '../../shell/services.ts'
+import { galleryUrl, readListing, services, useStore } from '../../shell/services.ts'
 import { session } from '../../shell/session.ts'
 import { sealChar } from '../../ui.ts'
 import { Feedback, useTitle } from '../../ui/ui.tsx'
@@ -200,6 +200,7 @@ export function LobbyPage({ search }: { search: string }) {
           {tiles.map(t => <Icon key={t.id} t={t} active={view === t.id} onClick={() => toggle(t.id)} />)}
           <a className="ic link same" data-link="tasks" href="?cluster"><img src={icon('dashboard')} alt="" width={54} height={54} /><span className="l">長期タスク</span></a>
           <a className="ic link" data-link="home" href={services.home} target="_blank" rel="noopener"><img src={icon('home')} alt="" width={54} height={54} /><span className="l">WFE Home</span></a>
+          <a className="ic link" data-link="gallery" href={galleryUrl()} target="_blank" rel="noopener"><img src={icon('details')} alt="" width={54} height={54} /><span className="l">Gallery</span></a>
         </nav>
       </div>
       {view ? <section className="lv" id="lobby-view" data-open-view={view} role="region" aria-label={TITLE[view]} tabIndex={-1} ref={panel}>

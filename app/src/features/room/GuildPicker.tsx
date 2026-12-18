@@ -47,8 +47,8 @@ export function GuildPicker({ conv, toComposer }: { conv: string; toComposer: ()
     {rows.map(r => {
       const on = cited.some(c => c.id === r.id)
       return <article key={r.id} className="cite-item guild-item" data-id={r.id}>
-        <div className="cite-head"><strong>{excerpt(r.body, 60)}</strong><code>r{r.revision}</code><span className={`guild-state gs-${r.state}`}>{stateJa(r.state)}</span></div>
-        <div className="cite-help">{sourceJa(r)} · {r.author_name ?? r.author ?? '?'} · {agoJa(new Date(Number(r.root_ts) * 1000).toISOString())}{r.mode ? ` · ${r.mode}` : ''}</div>
+        <div className="cite-head">{r.parent ? <span className="guild-state gs-followup">追加依頼</span> : null}<strong>{excerpt(r.body, 60)}</strong><code>r{r.revision}</code><span className={`guild-state gs-${r.state}`}>{stateJa(r.state)}</span></div>
+        <div className="cite-help">{sourceJa(r)} · {r.author_name ?? r.author ?? '?'} · {agoJa(new Date(Number(r.reply_ts ?? r.root_ts) * 1000).toISOString())}{r.mode ? ` · ${r.mode}` : ''}{r.parent ? ' · 納品後の返信（元の依頼と前回の結果は引用に添えられます）' : ''}</div>
         <p className="cite-excerpt">{excerpt(r.body, 240)}</p>
         {base ? <a className="cite-help" href={`${base}request/${encodeURIComponent(r.id)}`} target="_blank" rel="noopener">ギルドのページで開く ↗</a> : null}
         <button type="button" className="cite-toggle" aria-pressed={on} onClick={() => toggle(r, on)}>{on ? '引用を外す' : `r${r.revision} を引用する`}</button>
@@ -77,7 +77,7 @@ export function GuildQuote({ q }: { q: QuotedRequest }) {
           : now.takenBy ? `${now.takenBy} が先に引き受けました` : stateJa(now.state)
   return <div className="guild-quote" data-id={q.id} data-revision={q.revision}>
     <div className="gq-head">
-      <span className="gq-label">🔖 ギルド依頼の引用 r{q.revision}</span>
+      <span className="gq-label">🔖 {q.lines.some(l => l.startsWith('Follow-up of: ')) ? 'ギルドの追加依頼の引用' : 'ギルド依頼の引用'} r{q.revision}</span>
       {page ? <a href={page} target="_blank" rel="noopener">ギルドのページ ↗</a> : null}
       <button type="button" className="small-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '本文を閉じる' : '引用した本文'}</button>
     </div>
